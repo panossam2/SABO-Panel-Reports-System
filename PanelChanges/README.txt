@@ -1,11 +1,30 @@
 SABO PANEL REPORTS SYSTEM
 =========================
 
-Technicians report panel changes and problems from their phone, with photos.
-Engineers receive them, approve them and follow projects, tasks and materials.
+An app for the people who build and check electrical panels. Technicians and
+quality control engineers use it on their phone to report what changed on a
+panel. Engineers follow everything in one place, on the phone or the PC.
+The app is in Greek.
 
-The app runs on one Windows PC, which must stay on. Reports and photos are
-saved in that PC's OneDrive, in the folder "SABO Panel Reports System".
+WHAT IT DOES
+  - Reports: a technician picks the project and panel, describes the change or
+    problem and adds photos. If it needs approval, work on it stops until an
+    engineer approves or rejects it.
+  - Problems: the technician and the engineer write to each other on the
+    report's page until the problem is solved.
+  - Projects: each project has its panels and its engineers. Panels can be
+    read from a Soft1 order in PDF. If a project is missing, the technician
+    asks the engineers to open it.
+  - Tasks: anyone can add a task, give it to a technician and tick it off.
+  - Materials: a list of what is missing for each panel, until it arrives.
+  - Chat: technicians write to engineers, and engineers to everyone, with
+    photos. Engineers also have a group chat of their own.
+  - Notifications: the phone shows new reports, answers, tasks and requests.
+  - People: everyone has their own account, and an engineer approves each one.
+
+HOW IT RUNS
+  The app runs on one Windows PC, which must stay on. Reports and photos are
+  saved in that PC's OneDrive, in the folder "SABO Panel Reports System".
 
 
 1. START THE APP

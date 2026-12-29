@@ -882,14 +882,92 @@ const message = m => h('li' + (m.by.id === me.id ? '.mine' : ''), null, conv.id 
   const src = `api/chat/${conv.id}/${m.n}/${i + 1}`, alt = `Φωτογραφία ${i + 1}, ${m.by.name}`;
   return h('button', { type: 'button', 'aria-label': 'Άνοιγμα: ' + alt, onclick: () => showPhoto(src, alt) }, h('img', { src, alt: '', loading: 'lazy' }));
 })), m.text && h('span', null, m.text), h('small', null, time(m.at)));
+// a drawing and notes on top of a photo, before it is sent; done gets the new picture and what is needed to go on changing it
+const INKS = [['#ff2d20', 'Κόκκινο'], ['#ffd400', 'Κίτρινο'], ['#19c2ff', 'Γαλάζιο'], ['#ffffff', 'Λευκό'], ['#111111', 'Μαύρο']];
+async function sketch(src, was, done) {
+  const base = was?.base || src, img = new Image(); img.src = base; await img.decode();
+  const c = h('canvas', { 'aria-label': 'Η φωτογραφία. Σύρε το δάχτυλο ή το ποντίκι για να σχεδιάσεις.', role: 'img' }), g = c.getContext('2d');
+  const W = c.width = img.naturalWidth, H = c.height = img.naturalHeight, unit = Math.max(W, H);
+  let marks = (was?.marks || []).map(m => ({ ...m })), ink = INKS[0][0], cur = null, writing = false, last = null, frame = 0; // cur: the line being drawn or the note being written
+  const font = unit / 24, pad = font * .4;
+  const lines = m => { // the note in lines that fit the photo
+    g.font = `700 ${font}px "Sofia Sans",system-ui,sans-serif`;
+    const max = W * .92 - pad * 2, out = [''];
+    for (let word of m.text.trim().split(/\s+/)) {
+      if (out.at(-1) && g.measureText(out.at(-1) + ' ' + word).width > max) out.push('');
+      while (word.length > 1 && g.measureText(word).width > max) { let n = word.length - 1; while (n > 1 && g.measureText(word.slice(0, n)).width > max) n--; if (out.at(-1)) out.push(''); out[out.length - 1] = word.slice(0, n); out.push(''); word = word.slice(n); }
+      out[out.length - 1] += (out.at(-1) && ' ') + word;
+    }
+    return out;
+  };
+  const place = m => { // the box of a note, always inside the photo
+    const rows = lines(m), w = Math.max(...rows.map(x => g.measureText(x).width)) + pad * 2, tall = rows.length * font * 1.2 + pad * 2;
+    m.x = Math.min(Math.max(m.x, w / 2), Math.max(W - w / 2, w / 2)); m.y = Math.min(Math.max(m.y, tall / 2), Math.max(H - tall / 2, tall / 2));
+    return { rows, x: m.x - w / 2, y: m.y - tall / 2, w, tall };
+  };
+  const paint = () => {
+    frame = 0; g.drawImage(img, 0, 0, W, H); g.lineCap = g.lineJoin = 'round';
+    for (const m of marks) if (m.pts) {
+      g.strokeStyle = m.ink; g.lineWidth = unit / 130; g.beginPath(); g.moveTo(...m.pts[0]);
+      if (m.pts.length < 2) g.lineTo(m.pts[0][0] + .1, m.pts[0][1]);
+      for (let i = 1; i < m.pts.length - 1; i++) g.quadraticCurveTo(...m.pts[i], (m.pts[i][0] + m.pts[i + 1][0]) / 2, (m.pts[i][1] + m.pts[i + 1][1]) / 2);
+      if (m.pts.length > 1) g.lineTo(...m.pts.at(-1));
+      g.stroke();
+    } else if (m.text.trim()) {
+      const b = place(m); g.fillStyle = m.ink === '#111111' ? '#ffffffe0' : '#000000b0'; g.fillRect(b.x, b.y, b.w, b.tall);
+      g.fillStyle = m.ink; g.textBaseline = 'middle'; b.rows.forEach((t, i) => g.fillText(t, b.x + pad, b.y + pad + font * 1.2 * (i + .5)));
+    }
+  };
+  const later = () => { frame ||= requestAnimationFrame(paint); };
+  const at = e => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height]; };
+  const tidy = () => { marks = marks.filter(m => m.pts || m.text.trim() || m === cur); };
+  const note = h('input', { id: 'sk-note', autocomplete: 'off', maxlength: 120, placeholder: 'Γράψε τη σημείωση', 'aria-label': 'Σημείωση', oninput: e => { if (cur) cur.text = e.target.value; show(); },
+    onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); if (!e.isComposing) note.blur(); } } });
+  const hint = h('small'), write = m => { cur = m; tidy(); writing = true; note.value = m.text; ink = m.ink; show(); };
+  const pen = h('button', { type: 'button', onclick: () => { writing = false; cur = null; tidy(); show(); } }, 'Σχέδιο');
+  const text = h('button', { type: 'button', onclick: () => { const m = { text: '', ink, x: W / 2, y: H * .3 }; cur = null; tidy(); marks.push(m); write(m); note.focus(); } }, 'Σημείωση');
+  const undo = h('button', { type: 'button', onclick: () => { marks.pop(); cur = null; writing = false; show(); } }, 'Αναίρεση');
+  const inks = INKS.map(([value, name]) => { const b = h('button.ink', { type: 'button', title: name, 'aria-label': name, onclick: () => { ink = value; if (writing && cur) cur.ink = value; show(); } }); b.style.background = value; return b; });
+  function show() {
+    pen.setAttribute('aria-pressed', String(!writing)); text.setAttribute('aria-pressed', String(writing)); note.hidden = !writing; undo.disabled = !marks.some(m => m.pts || m.text.trim());
+    inks.forEach((b, i) => b.setAttribute('aria-pressed', String(INKS[i][0] === ink)));
+    hint.textContent = writing ? 'Σύρε τη σημείωση εκεί που τη θέλεις.' : 'Σχεδίασε πάνω στη φωτογραφία με το δάχτυλο ή το ποντίκι.'; later();
+  }
+  c.onpointerdown = e => {
+    if (last !== null || e.button) return;
+    e.preventDefault(); last = e.pointerId; c.setPointerCapture(e.pointerId); const p = at(e);
+    if (!writing) { cur = { pts: [p], ink }; marks.push(cur); return show(); }
+    const hit = [...marks].reverse().find(m => { if (m.pts || !m.text.trim()) return false; const b = place(m); return p[0] >= b.x - pad && p[0] <= b.x + b.w + pad && p[1] >= b.y - pad && p[1] <= b.y + b.tall + pad; });
+    if (hit && hit !== cur) write(hit); else if (!hit && cur) { [cur.x, cur.y] = p; later(); }
+    if (cur) cur.grab = [cur.x - p[0], cur.y - p[1]];
+  };
+  c.onpointermove = e => {
+    if (e.pointerId !== last || !cur) return;
+    if (cur.pts) for (const x of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) cur.pts.push(at(x));
+    else { const p = at(e); cur.x = p[0] + cur.grab[0]; cur.y = p[1] + cur.grab[1]; }
+    later();
+  };
+  c.onpointerup = c.onpointercancel = e => { if (e.pointerId === last) { last = null; if (cur?.pts) cur = null; } };
+  const d = h('dialog.sketch', { 'aria-label': 'Σχέδιο και σημείωση στη φωτογραφία', onclose: () => d.remove() },
+    h('div.skbar', null, h('button', { type: 'button', onclick: () => d.close() }, 'Άκυρο'), undo, h('button.good', { type: 'button', onclick: () => {
+      cur = null; tidy(); cancelAnimationFrame(frame); paint(); done(marks.length ? c.toDataURL('image/jpeg', .85) : base, { base, marks }); d.close();
+    } }, 'Έτοιμο')),
+    h('div.skbar', null, pen, text, h('span.inks', null, inks)), note, hint, h('div.skphoto', null, c));
+  document.body.append(d); d.showModal(); show();
+}
 function chatView(c, small) {
   if (conv?.id !== c.id) conv = { id: c.id, list: [], loaded: false };
   const mine = conv, draftOf = typed[c.id] ||= { id: newId(), text: '', photos: [] };
   const box = h('textarea', { id: 'say', rows: 1, maxlength: 2000, 'aria-label': 'Μήνυμα', placeholder: 'Μήνυμα', value: draftOf.text, oninput: e => { draftOf.text = e.target.value; },
     onkeydown: e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer:fine)').matches) { e.preventDefault(); e.target.form.requestSubmit(); } } });
   const fail = h('p.err', { id: 'say-err', role: 'alert' });
-  const strip = h('div.photos', { id: 'say-photos' }), draw = () => { strip.hidden = !draftOf.photos.length; strip.replaceChildren(...draftOf.photos.map((src, i) => h('div', null, h('img', { src, alt: `Φωτογραφία ${i + 1}` }),
+  const strip = h('div.photos', { id: 'say-photos' }), draw = () => { strip.hidden = !draftOf.photos.length; strip.replaceChildren(...draftOf.photos.map((src, i) => h('div', null, h('img', { src, alt: `Φωτογραφία ${i + 1}`, onclick: () => mark(src) }),
+    h('button.mark', { type: 'button', title: 'Σχέδιο ή σημείωση', 'aria-label': `Σχέδιο ή σημείωση στη φωτογραφία ${i + 1}`, onclick: () => mark(src) }, penIcon()),
     h('button.x', { type: 'button', 'aria-label': `Αφαίρεση φωτογραφίας ${i + 1}`, onclick: () => { draftOf.photos = draftOf.photos.filter(x => x !== src); draw(); } }, '×')))); };
+  const mark = src => sketch(src, draftOf.drawn?.[src], (now, marks) => {
+    draftOf.photos = draftOf.photos.map(x => x === src ? now : x); delete draftOf.drawn?.[src]; (draftOf.drawn ||= {})[now] = marks;
+    if (strip.isConnected) draw(); else if (inChat() && conv === mine) render();
+  }).catch(() => { fail.textContent = 'Η φωτογραφία δεν άνοιξε. Δοκίμασε ξανά.'; });
   draw();
   const add = async e => {
     const input = e.target, btn = document.getElementById('say-send'); fail.textContent = ''; ways.hidden = true; if (btn) btn.disabled = true;
@@ -911,7 +989,7 @@ function chatView(c, small) {
       btn.disabled = true; ways.hidden = true; fail.textContent = ''; const { text, photos } = draftOf;
       try {
         await api('chat/' + c.id, { id: draftOf.id, text, photos });
-        draftOf.id = newId(); draftOf.text = draftOf.text === text ? '' : draftOf.text; box.value = draftOf.text; draftOf.photos = draftOf.photos.filter(x => !photos.includes(x)); draw();
+        draftOf.id = newId(); draftOf.text = draftOf.text === text ? '' : draftOf.text; box.value = draftOf.text; draftOf.photos = draftOf.photos.filter(x => !photos.includes(x)); for (const x of photos) delete draftOf.drawn?.[x]; draw();
         await pull(true);
       } catch (x) { fail.textContent = x.message; }
       btn.disabled = false; if (box.isConnected) box.focus();

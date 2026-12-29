@@ -150,3 +150,11 @@ main.chat .msgs li{flex:none}main.chat .msgs li:first-child{margin-top:auto}main
 @media(min-width:561px){.checks .editing>.pen,.checks .editing>.trash{margin-bottom:25px}}
 /* on computers the button for the problem choices stays at the bottom, away from the reports */
 @media(min-width:621px){main:has(>section>#edit-reasons){align-content:stretch;padding-bottom:20px}main>section:has(>#edit-reasons){display:flex;flex-direction:column;gap:16px;align-self:stretch;width:100%}section>#edit-reasons{margin-top:auto}}
+/* drawing and writing on a photo before it is sent */
+.photos .mark{position:absolute;inset:auto auto 4px 4px;min-height:40px;width:40px;padding:0;border-radius:50%;display:grid;place-items:center;background:#00696f;color:#fff;border:0}.photos .mark:not(:disabled):hover{background:#00545a;color:#fff}
+.say .photos{grid-template-columns:repeat(auto-fill,104px)}
+dialog.sketch{color:#fff;color-scheme:dark;overflow:hidden;padding:max(10px,env(safe-area-inset-top)) 10px max(10px,env(safe-area-inset-bottom))}dialog.sketch[open]{display:flex;flex-direction:column;gap:8px}dialog.sketch>*{flex:none}
+.skbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.skbar .good{margin-left:auto}dialog.sketch button{position:static;min-height:44px;padding:6px 14px;background:#2a2f31;color:#fff;border-color:#59605f}
+dialog.sketch button:not(:disabled):hover{background:#3a4143;color:#fff}dialog.sketch button[aria-pressed=true]:not(.ink){background:#8ef0dc;color:#06201f;border-color:#8ef0dc}dialog.sketch .good,dialog.sketch .good:not(:disabled):hover{background:#17864a;color:#fff;border-color:transparent}
+.inks{display:flex;gap:6px}dialog.sketch .ink{width:40px;min-height:40px;padding:0;border-radius:50%;border:2px solid #59605f}dialog.sketch .ink[aria-pressed=true]{outline:3px solid #8ef0dc;outline-offset:2px}
+dialog.sketch small{color:#ffffffc0}dialog.sketch .skphoto{flex:1;min-height:0;position:relative}.skphoto canvas{position:absolute;inset:0;margin:auto;max-width:100%;max-height:100%;touch-action:none;cursor:crosshair;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}

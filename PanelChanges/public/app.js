@@ -689,8 +689,8 @@ function peopleView() {
   return h('section.narrow', null, h('div', null, back()), h('h1', null, 'Άτομα'), groupBar(active), note && err(),
     freshCode && h('div.card', { role: 'status' }, h('p', null, `Προσωρινός κωδικός για ${freshCode.name}`), h('p.code', null, freshCode.code), h('p.soft', null, 'Ισχύει για μία σύνδεση, έως 7 ημέρες. Μετά διαλέγει δικό του κωδικό.')),
     wait.length > 0 && h('h2', null, 'Περιμένουν έγκριση'),
-    wait.length > 0 && h('ul.list', null, wait.map(u => h('li.card', null, who(u, h('p.soft', null, 'Ζήτησε να μπει ως ' + as(u.role)), u.phone && h('a.tel', { href: 'tel:' + u.phone.replace(/[^+\d]/g, '') }, u.phone)), h('div.bar', null, [u.role, ...Object.keys(ROLES).filter(x => x !== u.role)].map((role, i) =>
-      h('button' + (i ? '' : '.good'), { onclick: () => make(`users/${u.id}/approve`, { role }) }, (i ? 'Ως ' : 'Έγκριση ως ') + as(role))), ask(u))))),
+    wait.length > 0 && h('ul.list', null, wait.map(u => h('li.card', null, who(u, h('p.soft', null, 'Ζήτησε να μπει ως ' + as(u.role)), u.phone && h('a.tel', { href: 'tel:' + u.phone.replace(/[^+\d]/g, '') }, u.phone)), h('div.bar', null, 
+      h('button.good', { onclick: () => make(`users/${u.id}/approve`, { role: u.role }) }, 'Έγκριση ως ' + as(u.role)), ask(u))))),
     wait.length > 0 && h('h2', null, 'Χρήστες'),
     !shown.length && h('div.card', null, h('p.soft', null, 'Κανείς σε αυτή την κατηγορία ακόμα.')),
     h('ul.list', null, shown.map(u => h('li.card', null, who(u, h('p.soft', null, `${ROLES[u.role]}, ${!u.active ? 'δεν είναι συνδεδεμένος' : u.alerts ? 'ειδοποιήσεις ανοιχτές' : 'χωρίς ειδοποιήσεις'}`), u.phone && h('a.tel', { href: 'tel:' + u.phone.replace(/[^+\d]/g, '') }, u.phone)),

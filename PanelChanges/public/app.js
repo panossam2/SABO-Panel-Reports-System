@@ -118,7 +118,7 @@ async function enablePush() {
 // ---------- screens ----------
 const lamp = s => h('span.lamp.' + s, { 'aria-hidden': 'true' });
 const err = () => h('p.err', { role: 'alert' }, note);
-const back = () => h('button.plain', { type: 'button', onclick: () => go('') }, '‹ Πίσω');
+const back = () => h('button.plain.goback.back', { type: 'button', onclick: () => go('') }, '‹ Πίσω');
 
 function installHelp() {
   return h('div.card', null, h('h2', null, 'Βάλε την εφαρμογή στο κινητό'),
@@ -247,6 +247,11 @@ function trashButton(r, current) {
   };
   return h('button.trash', { 'aria-label': `Διαγραφή αναφοράς #${r.number}, ${panelName(r)}`, title: 'Διαγραφή', onclick: ask }, binIcon());
 }
+// the pencil on a report: for its sender and for every engineer, until it is answered
+function fixButton(r) {
+  if (!(me.role === 'engineer' || r.by.id === me.id) || !['info', 'pending'].includes(r.status) || projectOf(r)?.done) return null;
+  return h('button.pen', { type: 'button', 'aria-label': `Επεξεργασία αναφοράς #${r.number}, ${panelName(r)}`, title: 'Επεξεργασία', onclick: () => openFix(r.number, null, 'list') }, penIcon());
+}
 function listView(current) {
   const eng = me.role === 'engineer', q = query.toLocaleLowerCase('el');
   const main = r => r.status === 'pending' && (eng || r.by.id === me.id); // the yellow ones, the rest are under all
@@ -257,7 +262,7 @@ function listView(current) {
   const grouped = filter === 'all';
   const row = r => h('li', null, h('button.row', { 'aria-current': String(r.number === current), onclick: () => go('r-' + r.number) }, lamp(r.status),
     h('span', null, h('b', null, (grouped ? kindName(r) : panelName(r)) + (r.tag ? '  ' + r.tag : '')), h('span.clip', null, r.now),
-      h('small.soft', null, r.stage === 'stopped' && r.status === 'pending' && h('span.urgent', null, 'Σταμάτησε η δουλειά. '), [statusName(r), !grouped && projectName(r), r.by.name, time(r.at), r.status === 'pending' && r.assigned && 'Ανάθεση: ' + r.assigned.name].filter(Boolean).join(', ')), gone(r))), trashButton(r, current));
+      h('small.soft', null, r.stage === 'stopped' && r.status === 'pending' && h('span.urgent', null, 'Σταμάτησε η δουλειά. '), [statusName(r), !grouped && projectName(r), r.by.name, time(r.at), r.status === 'pending' && r.assigned && 'Ανάθεση: ' + r.assigned.name].filter(Boolean).join(', ')), gone(r))), fixButton(r), trashButton(r, current));
   return h('section.narrow' + (current ? '.hide' : ''), null, !current && pushNotice(), note && !current && err(),
     h('div.bar', null, chip('main', eng ? `Σε αναμονή (${waiting})` : `Δικές μου (${reports.filter(main).length})`), chip('all', eng ? 'Όλες' : `Όλες (${waiting})`),
       h('input', { id: 'q', type: 'search', value: query, placeholder: 'Αναζήτηση', 'aria-label': 'Αναζήτηση', oninput: e => { query = e.target.value; render('q'); } })),
@@ -313,7 +318,7 @@ function detailView(r) {
 }
 
 // msg: where the report's own screen shows an error; from there the project and panel stay filled in, from a request they are typed again
-async function openFix(n, msg) {
+async function openFix(n, msg, here = !!msg) { // here: 'list' when opened from the pencil in the list, where it also returns
   const r = reports.find(x => x.number === n); if (!r) return;
   try {
     const photos = [];
@@ -325,7 +330,7 @@ async function openFix(n, msg) {
     }
     const had = r.kind === 'problem' && r.reason !== 'Άλλο' && !REASONS.includes(r.reason) ? r.reason : ''; // chosen before it left the list
     const listed = !r.reason || !!had || (r.reason !== 'Άλλο' && REASONS.includes(r.reason));
-    fixing = { ...newDraft(), edit: r.number, had, before: whereText(r), pick: 'other', ...(msg && { here: true, pick: r.projectId || 'other', project: r.projectId ? '' : r.project || '', panel: r.panel }), kind: r.kind, sub: r.sub, now: r.now, why: r.why || '', reason: listed ? r.reason || '' : 'Άλλο', other: listed ? '' : r.reason, approval: r.stage === 'stopped' ? 'yes' : 'no', photos };
+    fixing = { ...newDraft(), edit: r.number, had, before: whereText(r), pick: 'other', ...(here && { here, pick: r.projectId || 'other', project: r.projectId ? '' : r.project || '', panel: r.panel }), kind: r.kind, sub: r.sub, now: r.now, why: r.why || '', reason: listed ? r.reason || '' : 'Άλλο', other: listed ? '' : r.reason, approval: r.stage === 'stopped' ? 'yes' : 'no', photos };
     go('edit');
   } catch { const text = 'Η αναφορά δεν άνοιξε για επεξεργασία. Δοκίμασε ξανά.'; if (msg) msg.textContent = text; else { note = text; render(); } }
 }
@@ -358,7 +363,7 @@ function formView(d = draft) {
       const r = await api(d.edit ? `reports/${d.edit}/edit` : 'reports', { ...d, shots: undefined, shotAt: d.shots?.[0] || 0, ...placeOf(d), stage: !problem && d.approval === 'yes' ? 'stopped' : '', tag: '', was: '', reason: d.reason === 'Άλλο' ? d.other : d.reason, other: undefined, had: undefined, ...(problem && { why: '', reason: d.reason }) }); // fields hidden for this category are not sent
       await loadLists().catch(() => {});
       reports = [r, ...reports.filter(x => x.number !== r.number)];
-      if (d.edit) { fixing = null; sending = false; go('r-' + r.number); return; }
+      if (d.edit) { fixing = null; sending = false; go(d.here === 'list' ? '' : 'r-' + r.number); return; }
       const next = newDraft(); next.pick = d.pick; next.project = d.project; next.panel = d.panel; draft = next; keep(true);
       sending = false; go('r-' + r.number);
     } catch (x) { sending = false; note = x.offline && !d.edit ? 'Δεν υπάρχει σύνδεση. Η αναφορά κρατήθηκε στο κινητό, πάτησε «Αποστολή» όταν έχεις σήμα.' : x.message; render(); }
@@ -368,7 +373,7 @@ function formView(d = draft) {
       h('button.chip', { type: 'button', id: 'f-reason-' + i, 'aria-pressed': String(d.reason === t), onclick: () => { d.reason = d.reason === t ? '' : t; keep(); render(d.reason === 'Άλλο' ? problem ? 'f-now' : 'f-other' : 'f-reason-' + i); } }, t))),
       !problem && d.reason === 'Άλλο' && field('other', 'Ποιο ήταν το πρόβλημα;', { required: true, maxlength: 100, pattern: '.*\\S.*', title: 'Γράψε το πρόβλημα' }), !problem && h('p.soft', null, 'Αν διαλέξεις κάποιο και πατήσεις «Ναι» στην έγκριση, γίνεται ανοιχτό πρόβλημα μέχρι να λυθεί. Με «Όχι» πάει μόνο για ενημέρωση.'));
   const what = field('now', problem ? 'Περιέγραψε το πρόβλημα' : 'Τι βάζεις ή αλλάζεις', { required: true, class: problem ? null : 'low' }, true);
-  return h('section.narrow', null, h('div', null, h('button.plain.goback.big', { type: 'button', onclick: () => go(!d.edit ? '' : d.here ? 'r-' + d.edit : 'projects') }, d.edit && !d.here ? '‹ Έργα' : '‹ Πίσω')), h('h1', null, d.edit ? `Επεξεργασία αναφοράς #${d.edit}` : 'Νέα αναφορά'), h('form', { onsubmit: send },
+  return h('section.narrow', null, h('div', null, h('button.plain.goback.big', { type: 'button', onclick: () => go(!d.edit || d.here === 'list' ? '' : d.here ? 'r-' + d.edit : 'projects') }, d.edit && !d.here ? '‹ Έργα' : '‹ Πίσω')), h('h1', null, d.edit ? `Επεξεργασία αναφοράς #${d.edit}` : 'Νέα αναφορά'), h('form', { onsubmit: send },
     h('fieldset', null, h('legend', null, 'Τι συνέβη;'), h('div.opts', null, ['change', 'problem'].map(v => radio('kind', v, KIND[v])))),
     SUB[d.kind] && h('fieldset', null, h('legend', null, 'Τι είδους αλλαγή;'), h('div.opts', null, Object.entries(SUB[d.kind]).map(([v, t]) => radio('sub', v, t)))),
     d.edit && !d.here && h('p.soft', null, `Γράψε ξανά το έργο και τον πίνακα. Πριν: ${d.before}`),
@@ -388,7 +393,7 @@ const MATERIAL = { open: 'Λείπει', replace: 'Αντικατάσταση, �
 const MLAMP = { open: 'rejected', order: 'pending', ordered: 'pending', replace: 'pending', arrived: 'approved' };
 const newId = () => newDraft().clientId;
 let tasks = [], materials = [], showDone = false, busy = false, confirmDelete = null;
-const newTask = () => ({ id: newId(), panel: '', text: '', to: '' }), newMaterial = () => ({ id: newId(), name: '', qty: '', panel: '' });
+const newTask = () => ({ id: newId(), panel: '', text: '', team: [] }), newMaterial = () => ({ id: newId(), name: '', qty: '', panel: '' });
 let task = newTask(), material = newMaterial();
 const answers = {}; // replacement being typed, per material
 async function loadLists() { const eng = me.role === 'engineer'; [tasks, materials, projects, techs, leads, chats, requests] = await Promise.all([api('tasks'), api('materials'), api('projects'), api('technicians'), eng ? api('leads') : [], api('chat'), api('requests')]); const list = await api('reasons').catch(() => null); if (list) REASONS = [...list, 'Άλλο']; }
@@ -508,7 +513,7 @@ function requestReports(q, eng) {
   });
 }
 function requestCards(eng) {
-  return requests.length > 0 && h('div.card', null, h('h2', null, `${eng ? 'Αιτήματα για νέο έργο' : 'Τα αιτήματά μου για νέο έργο'} (${requests.length})`), h('ul.lines.asks', null, requests.map(q => h('li.pline', null,
+  return requests.length > 0 && h('div.card', null, eng && h('h2', null, `Αιτήματα για νέο έργο (${requests.length})`), h('ul.lines.asks', null, requests.map(q => h('li.pline', null,
     h('span', null, h('b', null, q.name), h('small.soft', null, eng ? `Πίνακας: ${q.panels.join(', ')}` : 'Περιμένει να το ανοίξει μελετητής'), h('small.soft', null, (eng ? 'Από ' + q.from.map(crewName).join(', ') + ', ' : '') + time(q.at))),
     h('div.bar', null, eng && h('button.main', { onclick: () => openRequest(q) }, 'Αποδοχή'), requestReports(q, eng), remove('requests/' + q.id, 'αίτημα ' + q.name))))));
 }
@@ -545,14 +550,14 @@ function projectFacts(p) {
     item('Υπεύθυνοι τεχνικοί', p.techs.length ? p.techs.map(t => h('div', null, crewName(t), h('small.soft', null, ' από ' + time(t.at)))) : 'Κανένας ακόμα'),
     p.panels.length === 1 ? item('Πίνακας', panelName({ projectId: p.id, panel: p.panels[0] })) : item('Πίνακες', p.panels.length ? String(p.panels.length) : 'Κανένας ακόμα')));
 }
-let allProjects = false; // engineers start with their own projects
+let allProjects = false; // everybody starts with their own projects: engineers those they lead, the others those they are in or have a task for
 function projectsView() {
   plan ||= newPlan();
-  const eng = me.role === 'engineer', kept = projects.filter(p => !p.deleted), own = kept.filter(p => p.leads.some(u => u.id === me.id)), mine = eng && !allProjects, list = mine ? own : kept;
-  const shown = list.filter(p => showDone || !p.done), done = list.filter(p => p.done).length;
+  const eng = me.role === 'engineer', kept = projects.filter(p => !p.deleted), isMe = u => u.id === me.id, own = kept.filter(p => eng ? p.leads.some(isMe) : p.techs.some(isMe) || tasks.some(t => t.projectId === p.id && taskCrew(t).some(isMe))), mine = !allProjects, list = mine ? own : kept;
+  const shown = list.filter(p => !p.done), done = list.filter(p => p.done).sort((a, b) => b.done - a.done);
   const chip = (all, text, of) => h('button.chip', { 'aria-pressed': String(allProjects === all), onclick: () => { allProjects = all; render(); } }, `${text} (${of.filter(p => !p.done).length})`);
-  return h('section.narrow', null, h('h1', null, 'Έργα που τρέχουν'), note && err(), requestCards(eng),
-    eng && h('div.bar', null, chip(false, 'Έργα μου', own), chip(true, 'Συνολικά Έργα', kept)),
+  return h('section.narrow', null, h('h1', null, 'Έργα που τρέχουν'), note && err(), !eng && requests.length > 0 && h('h2.asktitle', null, `Αιτήματα (${requests.length})`), requestCards(eng),
+    h('div.bar', null, chip(false, 'Έργα μου', own), chip(true, 'Συνολικά Έργα', kept)),
     eng && h('details.card', { open: plan.open || !kept.length, ontoggle: e => { plan.open = e.target.open; } }, h('summary', null, 'Νέο έργο'),
       h('form', { onsubmit: e => { e.preventDefault(); const left = plan.found.filter(x => !x.saved).length; if (left) askLeft(left, makeProject); else makeProject(); } },
         entry(plan, 'name', 'pr-name', 'Όνομα έργου', { required: true, maxlength: 80 }), leadBoxes('pr-lead', leads, plan.leads, (id, yes) => { plan.leads = yes ? [...plan.leads, id] : plan.leads.filter(x => x !== id); }),
@@ -563,10 +568,9 @@ function projectsView() {
           h('button', { type: 'button', onclick: () => { plan.rows.push(newPanel()); render(`pr-${plan.rows.length - 1}-code`); } }, 'Προσθήκη κι άλλου πίνακα'),
           h('p.soft', null, 'Μπορείς να επικολλήσεις πολλούς μαζί από Excel, στο πεδίο «Κωδικός».'),
           fileBox(plan, 'pr', plan.rows.map(x => x.code).filter(Boolean), x => { x.saved = true; render(); })), h('button.main', null, 'Δημιουργία έργου'))),
-    h('ul.list', null, shown.map(p => workRow(p, !eng ? projectFacts(p) : h('button.row', { onclick: () => go('p-' + p.id) }, h('span', null, h('b', null, p.name), h('span', null, leadsLabel(p) + ': ' + leadNames(p)),
-      h('small.soft', null, [p.done && 'Ολοκληρώθηκε', p.panels.length === 1 ? '1 πίνακας' : `${p.panels.length} πίνακες`, p.techs.length ? 'Τεχνικοί: ' + p.techs.map(crewName).join(', ') : 'Κανένας τεχνικός ακόμα'].filter(Boolean).join('. ')))), eng && workActs(p)))),
-    !shown.length && h('div.card', null, h('h2', null, mine ? 'Δεν έχεις έργο που τρέχει' : 'Δεν τρέχει κάποιο έργο'), h('p.soft', null, mine && kept.length ? 'Εδώ εμφανίζονται τα έργα που συμμετέχεις. Όλα του τμήματος είναι στα «Συνολικά Έργα».' : eng ? 'Φτιάξε το πρώτο έργο πιο πάνω.' : 'Τα έργα που ανοίγει ο μελετητής εμφανίζονται εδώ.')),
-    done > 0 && h('button', { onclick: () => { showDone = !showDone; render(); } }, showDone ? 'Απόκρυψη ολοκληρωμένων' : `Εμφάνιση ολοκληρωμένων (${done})`));
+    ...[shown, done].map(some => h('ul.list', null, some.map(p => workRow(p, !eng ? projectFacts(p) : h('button.row', { onclick: () => go('p-' + p.id) }, h('span', null, h('b', null, p.name), h('span', null, leadsLabel(p) + ': ' + leadNames(p)),
+      h('small.soft', null, [p.done && 'Ολοκληρώθηκε', p.panels.length === 1 ? '1 πίνακας' : `${p.panels.length} πίνακες`, p.techs.length ? 'Τεχνικοί: ' + p.techs.map(crewName).join(', ') : 'Κανένας τεχνικός ακόμα'].filter(Boolean).join('. ')))), eng && workActs(p))))).flatMap((ul, i) => i ? h('details.panel', { open: showDone, ontoggle: e => { showDone = e.target.open; } }, h('summary', null, h('span', null, h('b', null, `Ολοκληρωμένα Έργα (${done.length})`))), done.length ? ul : h('p.soft.none', null, 'Δεν έχει ολοκληρωθεί κάποιο έργο ακόμα.')) : [shown.length > 0 && ul,
+    !shown.length && h('div.card', null, h('h2', null, mine ? 'Δεν έχεις έργο που τρέχει' : 'Δεν τρέχει κάποιο έργο'), h('p.soft', null, mine && kept.length ? 'Εδώ εμφανίζονται τα έργα που συμμετέχεις. Όλα του τμήματος είναι στα «Συνολικά Έργα».' : eng ? 'Φτιάξε το πρώτο έργο πιο πάνω.' : 'Τα έργα που ανοίγει ο μελετητής εμφανίζονται εδώ.'))]));
 }
 
 const makeProject = () => change('projects', { id: plan.id, request: plan.request, name: plan.name, leadIds: plan.leads, panels: [...plan.rows, ...plan.found.filter(x => x.saved)] }, 'POST', () => { if (!plan.leads.includes(me.id)) allProjects = true; plan = newPlan(); });
@@ -671,7 +675,19 @@ const remove = (path, label) => h('button.plain.bad', { type: 'button', onclick:
 
 const crewName = t => t.name + (techs.find(u => u.id === t.id)?.role === 'quality' ? ' (Έλεγχος Ποιότητας)' : '');
 const taskCrew = t => t.team || (t.to ? [t.to] : []); // the technicians of a task: team when there are several, otherwise the one in to
-// the pencil on a task: its text is changed in its own place, with a checklist of technicians under it, for engineers and for the technicians who see the task
+// technicians for a task: a dropdown with those not in it yet, and under it a ticked box for each one that is; unticking puts them back in the list
+function crewPick(id, all, get, set, name = crewName) {
+  const box = h('div.crewpick');
+  const draw = focus => {
+    const on = get(), free = all.filter(u => !on.includes(u.id)), chosen = on.map(i => all.find(u => u.id === i)).filter(Boolean);
+    const list = h('select', { id: id + '-add', 'aria-label': 'Προσθήκη τεχνικού στην εργασία', disabled: !free.length, onchange: e => { if (e.target.value) { set([...get(), e.target.value]); draw(true); } } },
+      h('option', { value: '' }, free.length ? 'Προσθήκη τεχνικού' : 'Έχουν μπει όλοι'), free.map(u => h('option', { value: u.id }, name(u))));
+    box.replaceChildren(list, ...(chosen.length ? [h('div.opts', null, chosen.map(u => h('label', null, h('input', { type: 'checkbox', id: `${id}-${u.id}`, checked: true, onchange: () => { set(get().filter(x => x !== u.id)); draw(true); } }), h('span', null, name(u)))))] : []));
+    if (focus) (free.length ? list : box.querySelector('label:last-child input'))?.focus();
+  };
+  draw(); return box;
+}
+// the pencil on a task: its text is changed in its own place, with its technicians under it, for engineers and for the technicians who see the task
 let retask = {}; // tasks being changed, by id: the text, the ticked technicians and what went wrong
 function turnTask(t) {
   if (retask[t.id]) { delete retask[t.id]; return render('ed-' + t.id); }
@@ -689,8 +705,8 @@ function taskForm(t, o) {
     await loadLists().catch(() => {}); note = ''; delete retask[t.id]; render('ed-' + t.id);
   };
   return h('form.taskform', { id: 'tf-' + t.id, onsubmit: save }, o.fail && h('p.err', { role: 'alert' }, o.fail),
-      h('fieldset', null, h('legend', null, 'Υπεύθυνοι τεχνικοί'), h('p.soft', null, 'Τσέκαρε έναν ή περισσότερους.'),
-        h('div.opts', null, all.map(u => h('label', null, h('input', { type: 'checkbox', id: `te-${t.id}-${u.id}`, checked: on.has(u.id), onchange: e => { on[e.target.checked ? 'add' : 'delete'](u.id); } }), h('span', null, crewName(u)))))),
+      h('fieldset', null, h('legend', null, 'Υπεύθυνοι τεχνικοί'), h('p.soft', null, 'Διάλεξε έναν ή περισσότερους από τη λίστα. Για να βγει κάποιος, ξετσέκαρέ τον.'),
+        crewPick('te-' + t.id, all, () => [...on], ids => { on.clear(); ids.forEach(x => on.add(x)); })),
       h('div.bar', null, h('button.good', null, 'Αποθήκευση'), h('button', { type: 'button', onclick: () => turnTask(t) }, 'Άκυρο')));
 }
 let techs = [], moving = {}; // moving: the technicians ticked for a task while its checklist is open, by task id
@@ -724,7 +740,7 @@ function tasksView() {
       h('div.tick', null, h('input', { type: 'checkbox', id: 't-' + t.id, 'aria-label': t.text, checked: !!t.done, disabled: !!ed, onchange: e => change(path + '/done', { done: e.target.checked }) }),
         h('span', null, ed ? taskText(t, ed) : h('span' + (t.done ? '.done' : ''), null, t.text), who(t) && h('small.soft', null, who(t)), gone(t))),
       !t.done && h('button.pen', { type: 'button', id: 'ed-' + t.id, title: 'Επεξεργασία', 'aria-expanded': String(!!ed), 'aria-label': 'Επεξεργασία: ' + t.text, onclick: () => turnTask(t) }, penIcon()),
-      !t.done && (eng || t.byId === me.id) && h('button.trash' + (sure ? '.sure' : ''), { type: 'button', title: 'Διαγραφή', 'aria-label': (sure ? 'Σίγουρα διαγραφή: ' : 'Διαγραφή: ') + t.text, onclick: () => {
+      !t.done && h('button.trash' + (sure ? '.sure' : ''), { type: 'button', title: 'Διαγραφή', 'aria-label': (sure ? 'Σίγουρα διαγραφή: ' : 'Διαγραφή: ') + t.text, onclick: () => {
         if (!sure) { confirmDelete = path; return render(); }
         confirmDelete = null; change(path, {}, 'DELETE');
       } }, sure ? 'Σίγουρα;' : binIcon()),
@@ -734,38 +750,66 @@ function tasksView() {
     (t.history || [{ what: 'add', name: t.by, at: t.at }]).slice(0, t.history?.at(-1).what === 'done' ? -1 : undefined).map(s => h('small.soft', null, step(s))),
     h('div', null, h('button.plain', { 'aria-label': 'Δεν έγινε: ' + t.text, onclick: () => change(`tasks/${t.id}/done`, { done: false }) }, 'Δεν έγινε, επιστροφή στη λίστα')));
   return h('section.narrow', null, h('h1', null, 'Εργασίες'), note && err(),
-    adder('new-task', 'Νέα εργασία', () => h('form.card', { onsubmit: e => { e.preventDefault(); change('tasks', { ...task, ...placeOf(task) }, 'POST', () => { unfold('left', placeOf(task)); task = { ...task, id: newId(), text: '', to: '' }; }).then(() => document.getElementById('t-text')?.focus()); } },
+    adder('new-task', 'Νέα εργασία', () => h('form.card', { onsubmit: e => { e.preventDefault(); change('tasks', { ...task, to: task.team[0] || '', ...placeOf(task) }, 'POST', () => { unfold('left', placeOf(task)); task = { ...task, id: newId(), text: '', team: [] }; }).then(() => document.getElementById('t-text')?.focus()); } },
       entry(task, 'text', 't-text', 'Τι πρέπει να γίνει', { required: true, maxlength: 300 }), placeFields(task, 't', { optional: true }),
-      h('label.f', { for: 't-to' }, 'Ανάθεση σε τεχνικό', techSelect('t-to', task.to, me.role !== 'engineer' ? 'Σε εμένα' : 'Χωρίς ανάθεση', me.id, v => { task.to = v; })), h('button.main', null, 'Προσθήκη'))),
+      h('fieldset', null, h('legend', null, 'Ανάθεση σε τεχνικούς'), h('p.soft', null, eng ? 'Διάλεξε έναν ή περισσότερους από τη λίστα, ή άφησέ το χωρίς ανάθεση. Για να βγει κάποιος, ξετσέκαρέ τον.' : 'Διάλεξε έναν ή περισσότερους από τη λίστα. Αν δεν διαλέξεις κανέναν, μένει σε εσένα.'),
+        crewPick('t-to', techs, () => task.team, ids => { task.team = ids; }, u => crewName(u) + (u.id === me.id ? ' (εγώ)' : ''))), h('button.main', null, 'Προσθήκη'))),
     tasks.length > 0 && h('div.panels', null, part('left', true, 'Σε αναμονή', left, 'Όλα έγιναν.', list => h('ul.checks', null, list.map(item))),
       part('past', false, 'Ολοκληρώθηκε', past, eng ? 'Όσες εργασίες γίνονται θα μένουν εδώ, με το ποιος τις έκανε και πότε.' : 'Ό,τι τικάρεις μένει εδώ για 10 λεπτά, μήπως πατήθηκε κατά λάθος.', list => eng ? h('ul.log', null, list.map(log)) : h('ul.checks', null, list.map(item)))),
     !tasks.length && h('div.card', null, h('h2', null, 'Δεν υπάρχουν εργασίες ακόμα'), h('p.soft', null, eng ? 'Πάτα πιο πάνω «Νέα εργασία» για να βάλεις την πρώτη.' : 'Εδώ βλέπεις όσες βάζεις εσύ και όσες σου αναθέτουν.')));
 }
 
 const swapping = new Set(); // materials whose replacement field is open
+// the pencil on a material: its name is changed in its own place, with the quantity under it, for engineers and for the technician who asked for it
+let rematerial = {}; // materials being changed, by id: the name, the quantity and what went wrong
+function turnMaterial(m) {
+  if (rematerial[m.id]) { delete rematerial[m.id]; return render('em-' + m.id); }
+  rematerial[m.id] = { name: m.name, qty: m.qty || '', fail: '' }; render('me-' + m.id);
+  const el = document.getElementById('me-' + m.id); el?.setSelectionRange(el.value.length, el.value.length);
+}
+const materialText = (m, o) => h('textarea.edtext', { id: 'me-' + m.id, form: 'mf-' + m.id, rows: 1, 'aria-label': 'Ποιο υλικό λείπει', required: true, maxlength: 200, value: o.name, oninput: e => { o.name = e.target.value; },
+  onkeydown: e => { if (e.key === 'Escape') turnMaterial(m); else if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); e.target.form.requestSubmit(); } } });
+function materialForm(m, o) {
+  const save = async e => {
+    e.preventDefault(); const btn = e.currentTarget.querySelector('.good'); if (btn.disabled) return; btn.disabled = true;
+    try { await api(`materials/${m.id}/edit`, { name: o.name.trim(), qty: o.qty }); } catch (x) { o.fail = x.message; render('me-' + m.id); return; }
+    await loadLists().catch(() => {}); note = ''; delete rematerial[m.id]; render('em-' + m.id);
+  };
+  return h('form.matform', { id: 'mf-' + m.id, onsubmit: save }, o.fail && h('p.err', { role: 'alert' }, o.fail), qtyField(o, 'mq-' + m.id),
+    h('div.bar', null, h('button.good', null, 'Αποθήκευση'), h('button', { type: 'button', onclick: () => turnMaterial(m) }, 'Άκυρο')));
+}
+const qtyField = (o, id) => entry(o, 'qty', id, 'Ποσότητα', { maxlength: 11, inputmode: 'decimal', pattern: '[0-9]{1,7}(,[0-9]{1,3})?', title: 'Μόνο αριθμός, για παράδειγμα 5 ή 2,5', oninput: e => {
+  const v = e.target.value.replace(/\./g, ',').replace(/[^\d,]/g, '').replace(/^,+/, '').replace(/(,.*?),/g, '$1'); // letters never get in
+  if (v !== e.target.value) e.target.value = v; o.qty = v;
+} });
 const waits = m => m.status !== 'arrived';
 function materialsView() {
   const eng = me.role === 'engineer';
   const shown = [...materials].sort((a, b) => b.at - a.at); // newest first; an answer does not move a material inside its list
   const set = (m, status, cls, text) => h('button' + cls, { onclick: () => change(`materials/${m.id}/status`, { status }) }, text);
-  const item = m => h('li.card', null,
-      h('div.head', null, lamp(MLAMP[m.status]), h('div', null, h('h2', null, (m.qty ? m.qty + ' x ' : '') + m.name), h('p.soft', null, [MATERIAL[m.status], m.by.name, time(m.at)].filter(Boolean).join(', ')), gone(m))),
+  const item = m => {
+    const path = 'materials/' + m.id, sure = confirmDelete === path, may = eng || (m.by.id === me.id && waits(m)), ed = may && waits(m) && rematerial[m.id];
+    return h(ed ? 'li.card.editing' : 'li.card', null,
+      h('div.head.mathead', null, lamp(MLAMP[m.status]), h('div', null, ed ? materialText(m, ed) : h('h2', null, (m.qty ? m.qty + ' x ' : '') + m.name), h('p.soft', null, [MATERIAL[m.status], m.by.name, time(m.at)].filter(Boolean).join(', ')), gone(m)),
+        may && waits(m) && h('button.pen', { type: 'button', id: 'em-' + m.id, title: 'Επεξεργασία', 'aria-expanded': String(!!ed), 'aria-label': 'Επεξεργασία: ' + m.name, onclick: () => turnMaterial(m) }, penIcon()),
+        may && h('button.trash' + (sure ? '.sure' : ''), { type: 'button', title: 'Διαγραφή', 'aria-label': (sure ? 'Σίγουρα διαγραφή: ' : 'Διαγραφή: ') + m.name, onclick: () => {
+          if (!sure) { confirmDelete = path; return render(); }
+          confirmDelete = null; change(path, {}, 'DELETE');
+        } }, sure ? 'Σίγουρα;' : binIcon())),
+      ed && materialForm(m, ed),
       m.replacement && h('dl', null, h('div', null, h('dt', null, 'Βάλε στη θέση του'), h('dd', null, h('b', null, m.replacement)))),
-      h('div.bar', null, eng && ['open', 'order', 'replace'].includes(m.status) && set(m, 'ordered', '.main', 'Παραγγέλθηκε'), eng && ['order', 'replace', 'ordered'].includes(m.status) && set(m, 'arrived', '.good', 'Ήρθε'),
+      eng && !ed && h('div.bar', null, ['open', 'order', 'replace'].includes(m.status) && set(m, 'ordered', '.main', 'Παραγγέλθηκε'), eng && ['order', 'replace', 'ordered'].includes(m.status) && set(m, 'arrived', '.good', 'Ήρθε'),
         eng && m.status !== 'open' && set(m, 'open', '.plain', 'Αλλαγή απάντησης'),
-        eng && m.status === 'open' && h('button', { type: 'button', id: 'sw-' + m.id, 'aria-expanded': String(swapping.has(m.id)), onclick: () => { const open = !swapping.has(m.id); swapping[open ? 'add' : 'delete'](m.id); render(open ? 'a-' + m.id : 'sw-' + m.id); } }, 'Εγκεκριμένη αντικατάσταση'),
-        (eng || (m.by.id === me.id && m.status === 'open')) && remove('materials/' + m.id, m.name)),
-      eng && m.status === 'open' && swapping.has(m.id) &&
+        eng && m.status === 'open' && h('button', { type: 'button', id: 'sw-' + m.id, 'aria-expanded': String(swapping.has(m.id)), onclick: () => { const open = !swapping.has(m.id); swapping[open ? 'add' : 'delete'](m.id); render(open ? 'a-' + m.id : 'sw-' + m.id); } }, 'Εγκεκριμένη αντικατάσταση')),
+      eng && !ed && m.status === 'open' && swapping.has(m.id) &&
         h('form.reply', { onsubmit: e => { e.preventDefault(); change(`materials/${m.id}/status`, { status: 'ordered', replacement: answers[m.id] || '' }, 'POST', () => { delete answers[m.id]; swapping.delete(m.id); }); } },
           entry(answers, m.id, 'a-' + m.id, 'Ποιο υλικό να μπει στη θέση του;', { required: true, maxlength: 200, value: answers[m.id] || '' }), h('button.good', null, 'Παραγγελία')));
+  };
   const rows = list => h('ul.list', null, list.map(item));
   return h('section.narrow', null, h('h1', null, 'Υλικά που λείπουν'), note && err(),
     adder('new-material', 'Νέο υλικό που λείπει', () => h('form.card', { onsubmit: e => { e.preventDefault(); change('materials', { ...material, ...placeOf(material) }, 'POST', () => { unfold('wait', placeOf(material)); material = { ...material, id: newId(), name: '', qty: '' }; }); } },
       h('div.what', null, entry(material, 'name', 'm-name', 'Ποιο υλικό λείπει', { required: true, maxlength: 200, placeholder: 'Τύπος ή κωδικός' }),
-      entry(material, 'qty', 'm-qty', 'Ποσότητα', { maxlength: 11, inputmode: 'decimal', pattern: '[0-9]{1,7}(,[0-9]{1,3})?', title: 'Μόνο αριθμός, για παράδειγμα 5 ή 2,5', oninput: e => {
-        const v = e.target.value.replace(/\./g, ',').replace(/[^\d,]/g, '').replace(/^,+/, '').replace(/(,.*?),/g, '$1'); // letters never get in
-        if (v !== e.target.value) e.target.value = v; material.qty = v;
-      } })), placeFields(material, 'm'), h('button.main', null, 'Προσθήκη'))),
+      qtyField(material, 'm-qty')), placeFields(material, 'm'), h('button.main', null, 'Προσθήκη'))),
     shown.length > 0 && h('div.panels', null, part('wait', true, 'Σε αναμονή', shown.filter(waits), 'Δεν περιμένει κάτι.', rows), part('done', false, 'Ολοκληρώθηκε', shown.filter(m => !waits(m)), 'Εδώ πάνε όσα ήρθαν.', rows)),
     !shown.length && h('div.card', null, h('h2', null, eng ? 'Δεν λείπει κάτι' : 'Δεν έχεις βάλει κάτι που λείπει'), h('p.soft', null, 'Όταν λείπει ένα υλικό, πάτα πιο πάνω «Νέο υλικό που λείπει».')));
 }
@@ -1055,7 +1099,7 @@ async function setFace(file) {
 function faceCard() {
   const add = e => { const f = e.target.files[0]; if (f) setFace(f); };
   const cam = h('input', { id: 'face-cam', type: 'file', accept: 'image/*', capture: 'user', hidden: true, onchange: add }), pick = h('input', { id: 'face-pick', type: 'file', accept: 'image/*', hidden: true, onchange: add });
-  return h('div.card', null, h('div.who', null, face(me, true), h('div', null, h('h2', null, 'Φωτογραφία προφίλ'), h('p.soft', null, 'Τη βλέπουν όλοι οι χρήστες της εφαρμογής.'))), cam, pick,
+  return h('div.card', null, h('div.who', null, face(me, true), h('div', null, h('h2', null, 'Φωτογραφία προφίλ'))), cam, pick,
     h('div.bar', null, h('button', { type: 'button', disabled: faceBusy, onclick: () => cam.click() }, 'Βγάλε φωτογραφία'), h('button', { type: 'button', disabled: faceBusy, onclick: () => pick.click() }, 'Από τη Συλλογή'),
       me.face ? h('button.bad', { type: 'button', disabled: faceBusy, onclick: () => setFace(null) }, 'Αφαίρεση') : null),
     faceBusy && h('p.soft', { role: 'status' }, 'Αποθήκευση...'));

@@ -135,6 +135,9 @@ main.chat .msgs li{flex:none}main.chat .msgs li:first-child{margin-top:auto}main
 .checks .tick{flex:1;display:flex;gap:12px;align-items:center;min-height:52px;padding:8px 0;overflow-wrap:anywhere}.checks .tick>span{display:grid}.checks .tick>input{cursor:pointer}
 /* the pencil on a task; on phones the task's buttons go under its text */
 .checks .pen{width:40px;min-height:44px;border-color:transparent;background:none}
+/* the pencil on a report, beside its bin */
+.list li>.pen{width:44px;border-color:transparent;background:none}
+@media(hover:hover){.list li>.pen:not(:disabled):hover{background:none;border-color:transparent;box-shadow:none;transform:none}}
 /* a task being changed: its text sits in a blue frame, the technicians and the buttons under it */
 .editing{--blue:light-dark(#0a4fa3,#8fc0ff)}.checks .editing .tick>span{flex:1;gap:4px}
 .edtext{display:block;min-height:50px;resize:none;field-sizing:content;border:2.5px solid var(--blue);background:color-mix(in srgb,var(--blue) 8%,var(--card))}.edtext:focus-visible{outline-color:var(--blue);outline-offset:1px}
@@ -142,6 +145,14 @@ main.chat .msgs li{flex:none}main.chat .msgs li:first-child{margin-top:auto}main
 @media(max-width:560px){.panel .checks .editing>.pen{margin-left:auto}}
 @media(hover:hover){.checks .pen:not(:disabled):hover{background:none;border-color:transparent;box-shadow:none;transform:none}}
 @media(max-width:560px){.panel .checks li:has(>.pen)>.tick{flex:1 1 100%}.panel .checks li>.pen{margin-left:auto}}
+/* the pencil and the bin on a missing material, as on a task */
+.mathead>div{flex:1}.mathead>.pen,.mathead>.trash{width:40px;min-height:44px;border-color:transparent;background:none}.mathead>.trash{margin-left:-6px}
+.editing .mathead>.pen{color:var(--blue)}.matform{gap:14px}.matform input{max-width:160px}
+@media(hover:hover){.mathead>.pen:not(:disabled):hover{background:none;border-color:transparent;box-shadow:none;transform:none}}
+@media(max-width:560px){.mathead{flex-wrap:wrap;row-gap:4px}.mathead>div{flex:1 1 calc(100% - 50px)}.mathead>.pen{margin-left:auto}.mathead>.lamp+div:last-child{flex:1}.mathead>div+.trash{margin-left:auto}}
+/* the technicians of a task: the dropdown, and under it those already chosen, ticked */
+.crewpick{display:grid;gap:8px}.crewpick select{cursor:pointer}.crewpick select:disabled{opacity:.55;cursor:default}
+.crewpick .opts{grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr))}
 /* a label that only screen readers read */
 .unseen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 /* in a project's facts, the number of panels stands beside the technicians */
@@ -150,6 +161,10 @@ main.chat .msgs li{flex:none}main.chat .msgs li:first-child{margin-top:auto}main
 @media(min-width:561px){.checks .editing>.pen,.checks .editing>.trash{margin-bottom:25px}}
 /* on computers the button for the problem choices stays at the bottom, away from the reports */
 @media(min-width:621px){main:has(>section>#edit-reasons){align-content:stretch;padding-bottom:20px}main>section:has(>#edit-reasons){display:flex;flex-direction:column;gap:16px;align-self:stretch;width:100%}section>#edit-reasons{margin-top:auto}}
+/* the finished projects, inside their own panel */
+.panel .list .lines li{border-top:0}
+/* the title of a technician's own requests, in a box of its own above them */
+.narrow>h2.asktitle{justify-self:start;padding:10px 18px;border-radius:12px;background:var(--card);color:var(--ink);text-shadow:none}
 /* drawing and writing on a photo before it is sent */
 .photos .mark{position:absolute;inset:auto auto 4px 4px;min-height:40px;width:40px;padding:0;border-radius:50%;display:grid;place-items:center;background:#00696f;color:#fff;border:0}.photos .mark:not(:disabled):hover{background:#00545a;color:#fff}
 .say .photos{grid-template-columns:repeat(auto-fill,104px)}
@@ -158,3 +173,5 @@ dialog.sketch{color:#fff;color-scheme:dark;overflow:hidden;padding:max(10px,env(
 dialog.sketch button:not(:disabled):hover{background:#3a4143;color:#fff}dialog.sketch button[aria-pressed=true]:not(.ink){background:#8ef0dc;color:#06201f;border-color:#8ef0dc}dialog.sketch .good,dialog.sketch .good:not(:disabled):hover{background:#17864a;color:#fff;border-color:transparent}
 .inks{display:flex;gap:6px}dialog.sketch .ink{width:40px;min-height:40px;padding:0;border-radius:50%;border:2px solid #59605f}dialog.sketch .ink[aria-pressed=true]{outline:3px solid #8ef0dc;outline-offset:2px}
 dialog.sketch small{color:#ffffffc0}dialog.sketch .skphoto{flex:1;min-height:0;position:relative}.skphoto canvas{position:absolute;inset:0;margin:auto;max-width:100%;max-height:100%;touch-action:none;cursor:crosshair;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+/* back, on the profile and the people pages */
+.plain.goback.back{min-height:44px}

@@ -10,7 +10,8 @@ WHAT IT DOES
   - Reports: a technician picks the project and panel, describes the change or
     problem and adds photos. If it needs approval, work on it stops until an
     engineer approves or rejects it, or, when a problem was chosen too, until
-    that is solved. Until it is answered, the technician can correct it.
+    that is solved. Until it is answered, the technician or an
+    engineer can correct it.
   - Problems: the technician and the engineer write to each other on the
     report's page until the problem is solved.
   - Projects: each project has its panels and its engineers. Panels can be
@@ -28,6 +29,8 @@ WHAT IT DOES
 HOW IT RUNS
   The app runs on one Windows PC, which must stay on. Reports and photos are
   saved in that PC's OneDrive, in the folder "SABO Panel Reports System".
+  Its folder "Ιστορικό" has one text file per month with who did what and when,
+  for reports, tasks, materials and projects. Chats are not written there.
 
 
 1. START THE APP

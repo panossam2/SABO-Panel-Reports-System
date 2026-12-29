@@ -647,12 +647,22 @@ async function api(req, res, url) {
       notify([to.id].filter(id => id !== user.id), { title: (r.stage === 'stopped' ? 'ΕΠΕΙΓΟΝ, ' : '') + 'Σου ανατέθηκε: ' + panelName(r), body: 'Από ' + user.name + ': ' + (r.tag ? r.tag + ' ' : '') + r.now.slice(0, 140), to: 'r-' + r.number });
       return pub(next);
     }
+    if (p[2] === 'noted') { // an engineer ticks a report that was only to inform; it leaves the tab of every engineer
+      onlyEngineer();
+      if (r.status !== 'info') throw new Stop(409, 'Η αναφορά δεν είναι πια για ενημέρωση');
+      if (!!b.done === !!r.noted) return pub(r); // two engineers at once: the first one stays
+      const { noted, ...next } = r; if (b.done) next.noted = { id: user.id, name: user.name, at: Date.now() };
+      saveReport(next); reports.set(r.number, next);
+      log(user, (b.done ? 'Τίκαρε την ενημέρωση ' : 'Επέστρεψε στην «Ενημέρωση» την αναφορά ') + r.number, r, r.now);
+      return pub(next);
+    }
     const own = r.by.id === user.id;
     if (p[2] === 'edit') { // its sender or any engineer corrects a report until it is answered; it stays in the sender's name and in the folder it was first saved in
       const author = users.find(u => u.id === r.by.id) || user, asker = author.role !== 'engineer';
       if (!own && !engineer) throw new Stop(403, 'Δεν είναι δική σου αναφορά');
       if (!['info', 'pending'].includes(r.status)) throw new Stop(409, 'Η αναφορά έχει ήδη απαντηθεί');
-      const { projectId, ...rest } = r, n = goodReport(b, !asker), photos = jpegs(b.photos), at = Date.now();
+      const { projectId, noted, ...rest } = r, n = goodReport(b, !asker), photos = jpegs(b.photos), at = Date.now();
+      // without noted: a corrected report is news again
       const next = { ...rest, ...n, tag: r.tag, was: r.was, photos: photos.length, edited: at, status: needsHelp(n) ? 'pending' : 'info', history: [...r.history, { comment: 'Διόρθωσε την αναφορά.', name: user.name, at }] };
       photos.forEach((x, i) => save(path.join(DATA, r.dir, `photo-${i + 1}.jpg`), x));
       saveReport(next); reports.set(r.number, next);

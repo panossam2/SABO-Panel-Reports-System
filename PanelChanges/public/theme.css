@@ -84,6 +84,8 @@ nav{flex-wrap:wrap}
 nav button,nav button:first-child{font-size:22.5px;min-height:60px;padding:10px 18px;border-bottom-width:5px}nav button:first-child{font-size:29px}
 /* on phones the tabs are smaller: three above, two below */
 @media(max-width:520px){nav button,nav button:first-child{flex:1 1 auto;font-size:min(18.2px,4.7vw);min-height:48px;padding:6px;white-space:nowrap}nav button:first-child{font-size:min(19.5px,5vw)}nav button:nth-child(n+4){flex-basis:45%;font-size:min(20px,5.2vw);min-height:54px}}
+/* and as moved by hand on a phone: the lower two closer to each other */
+@media(max-width:520px){nav button:first-child{font-size:min(21.4px,5.5vw)}nav button:nth-child(2){flex:0 0 auto;padding-inline:4px;translate:-1.9vw}nav button:nth-child(3){translate:-3.6vw}nav button:nth-child(4){min-height:50.8px;translate:5.1vw}nav button:nth-child(5){font-size:min(18.2px,4.7vw);min-height:50.8px;translate:-3.6vw}}
 /* people, profile and sign out, a bit bigger; under the title where they do not fit beside it */
 header button{font-size:20.5px;padding:10px 12px}
 @media(max-width:700px){header{flex-wrap:wrap;justify-content:flex-end}header b{flex:1 1 100%}}
@@ -150,6 +152,8 @@ main.chat .msgs li{flex:none}main.chat .msgs li:first-child{margin-top:auto}main
 .editing .mathead>.pen{color:var(--blue)}.matform{gap:14px}.matform input{max-width:160px}
 @media(hover:hover){.mathead>.pen:not(:disabled):hover{background:color-mix(in srgb,currentColor 16%,transparent);border-color:transparent;box-shadow:none;transform:scale(1.06)}}
 @media(max-width:560px){.mathead{flex-wrap:wrap;row-gap:4px}.mathead>div{flex:1 1 calc(100% - 50px)}.mathead>.pen{margin-left:auto}.mathead>.lamp+div:last-child{flex:1}.mathead>div+.trash{margin-left:auto}}
+/* the tick on a report that was only to inform, in the engineers' tab */
+.list li>.notetick{flex:none;width:48px;display:grid;place-items:center;cursor:pointer}.notetick>input:not([type=radio]){width:28px;height:28px;min-height:0;margin:0;padding:0;accent-color:#17864a;cursor:pointer}.list li>.notetick+.row{padding-left:4px}
 /* every pencil answers to a press, also with a finger */
 :is(.list li,.checks li,.mathead)>.pen:not(:disabled):active{background:color-mix(in srgb,currentColor 30%,transparent);box-shadow:none;transform:scale(.92)}
 /* the technicians of a task: the dropdown, and under it those already chosen, ticked */
@@ -184,6 +188,8 @@ dd.withpen>.pen:not(:disabled):active{background:color-mix(in srgb,currentColor 
 /* the x inside the profile photo, which removes it; its touch area is bigger than the circle */
 .facebox{position:relative;flex:none;display:block}.facebox .x{position:absolute;top:10px;right:10px;width:28px;min-height:28px;height:28px;padding:0;border:0;border-radius:50%;display:grid;place-items:center;background:#16191a;color:#fff;font-size:20px;line-height:1}.facebox .x::after{content:"";position:absolute;inset:-8px}
 .facebox .x:not(:disabled):hover{background:#d92d25;color:#fff;transform:scale(1.08)}
+/* the icon and the title in the top bar: one button to the reports */
+header .tohome{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 10px 0 0;font:inherit;text-align:start}
 /* the feedback button, last on the profile page */
 .feedback{display:grid;gap:10px}
 .fbitem{display:grid;gap:4px;overflow-wrap:anywhere}.fbitem p{white-space:pre-wrap}.fbitem .count{margin-left:8px}.fbitem .head>b{flex:1}.fbitem .head>.trash{margin:-8px -10px -8px 0}.fbitem .bar{margin-top:8px}

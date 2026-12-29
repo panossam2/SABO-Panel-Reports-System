@@ -252,24 +252,42 @@ function fixButton(r) {
   if (!(me.role === 'engineer' || r.by.id === me.id) || !['info', 'pending'].includes(r.status) || projectOf(r)?.done) return null;
   return h('button.pen', { type: 'button', 'aria-label': `Επεξεργασία αναφοράς #${r.number}, ${panelName(r)}`, title: 'Επεξεργασία', onclick: () => openFix(r.number, null, 'list') }, penIcon());
 }
+// a report sent only to inform stays in the engineers' own tab until one of them ticks it
+const toNote = r => r.status === 'info' && !r.noted;
+async function noteReport(r, done, el, fail) {
+  el.disabled = true; note = '';
+  try { const n = await api(`reports/${r.number}/noted`, { done }); reports = reports.map(x => x.number === n.number ? n : x); }
+  catch (x) { if (fail) { el.disabled = false; fail.textContent = x.message; return; } note = x.message; }
+  render();
+}
+function noteCard(r) {
+  if (me.role !== 'engineer' || r.status !== 'info') return null;
+  const fail = h('p.err', { role: 'alert' });
+  return h('div.card', null, h('h2', null, 'Ενημέρωση'), h('p', null, r.noted ? `Τικαρίστηκε από ${r.noted.name}, ${time(r.noted.at)}` : 'Μένει στην καρτέλα «Ενημέρωση» μέχρι να την τικάρει ένας μελετητής.'), fail,
+    h('button' + (r.noted ? '' : '.good'), { type: 'button', onclick: e => noteReport(r, !r.noted, e.currentTarget, fail) }, r.noted ? 'Επιστροφή στην «Ενημέρωση»' : 'Έγινε'));
+}
 function listView(current) {
+  if (filter === 'info' && me.role !== 'engineer') filter = 'main';
   const eng = me.role === 'engineer', q = query.toLocaleLowerCase('el');
   const main = r => r.status === 'pending' && (eng || r.by.id === me.id); // the yellow ones, the rest are under all
-  const shown = reports.filter(r => (filter === 'all' || main(r)) && [projectName(r), panelName(r), panelName(r).replace(/Τ(?=\d{5}$)/, 'T'), r.tag, r.now, r.was, r.by.name, r.assigned?.name, '#' + r.number].join(' ').toLocaleLowerCase('el').includes(q));
+  const shown = reports.filter(r => (filter === 'all' || (filter === 'info' ? toNote(r) : main(r))) && [projectName(r), panelName(r), panelName(r).replace(/Τ(?=\d{5}$)/, 'T'), r.tag, r.now, r.was, r.by.name, r.assigned?.name, '#' + r.number].join(' ').toLocaleLowerCase('el').includes(q));
   if (eng && filter === 'main') shown.sort((a, b) => (b.stage === 'stopped') - (a.stage === 'stopped') || b.number - a.number);
   const chip = (id, t) => h('button.chip', { 'aria-pressed': String(filter === id), onclick: () => { filter = id; render(); } }, t);
   const waiting = reports.filter(r => r.status === 'pending').length;
   const grouped = filter === 'all';
-  const row = r => h('li', null, h('button.row', { 'aria-current': String(r.number === current), onclick: () => go('r-' + r.number) }, lamp(r.status),
+  const row = r => h('li', null, filter === 'info' && h('label.notetick', { title: 'Έγινε' }, h('input', { type: 'checkbox', 'aria-label': `Έγινε: αναφορά #${r.number}, ${panelName(r)}`, onchange: e => noteReport(r, true, e.currentTarget) })),
+    h('button.row', { 'aria-current': String(r.number === current), onclick: () => go('r-' + r.number) }, filter !== 'info' && lamp(r.status),
     h('span', null, h('b', null, (grouped ? kindName(r) : panelName(r)) + (r.tag ? '  ' + r.tag : '')), h('span.clip', null, r.now),
-      h('small.soft', null, r.stage === 'stopped' && r.status === 'pending' && h('span.urgent', null, 'Σταμάτησε η δουλειά. '), [statusName(r), !grouped && projectName(r), r.by.name, time(r.at), r.status === 'pending' && r.assigned && 'Ανάθεση: ' + r.assigned.name].filter(Boolean).join(', ')), gone(r))), fixButton(r), trashButton(r, current));
+      h('small.soft', null, r.stage === 'stopped' && r.status === 'pending' && h('span.urgent', null, 'Σταμάτησε η δουλειά. '), [filter !== 'info' && statusName(r), filter === 'main' && projectName(r), r.by.name, time(r.at), r.status === 'pending' && r.assigned && 'Ανάθεση: ' + r.assigned.name].filter(Boolean).join(', ')), gone(r))), fixButton(r), trashButton(r, current));
   return h('section.narrow' + (current ? '.hide' : ''), null, !current && pushNotice(), note && !current && err(),
-    h('div.bar', null, chip('main', eng ? `Σε αναμονή (${waiting})` : `Δικές μου (${reports.filter(main).length})`), chip('all', eng ? 'Όλες' : `Όλες (${waiting})`),
+    h('div.bar', null, chip('main', eng ? `Σε αναμονή (${waiting})` : `Δικές μου (${reports.filter(main).length})`), eng && chip('info', `Ενημέρωση (${reports.filter(toNote).length})`), chip('all', eng ? 'Όλες' : `Όλες (${waiting})`),
       h('input', { id: 'q', type: 'search', value: query, placeholder: 'Αναζήτηση', 'aria-label': 'Αναζήτηση', oninput: e => { query = e.target.value; render('q'); } })),
+    filter === 'info' ? shown.length > 0 && h('div.panels', null, split(shown, workOf).map(([work, all]) => // one panel for each project, open until it is closed by hand
+      fold('.panel', JSON.stringify(['rinfo', work]), true, { open: list => !!q || list.some(r => r.number === current), brief: !!q }, all, h('span', null, h('b', null, `${work} (${all.length})`), all.every(gone) && gone(all[0])), () => [h('ul.list', null, all.map(row))]))) :
     !grouped ? h('ul.list', null, shown.slice(0, 200).map(row)) : shown.length > 0 && h('div.panels', null, [['rwait', true, 'Σε αναμονή', 'Δεν περιμένει κάτι απάντηση.'], ['rdone', false, 'Ολοκληρώθηκε', 'Εδώ πάνε όσες απαντήθηκαν ή ήταν μόνο για ενημέρωση.']].map(([kind, first, title, none]) =>
       part(kind, first, title, shown.filter(r => (r.status === 'pending') === first), none, list => h('ul.list', null, list.map(row)), { open: list => list.length > 0 && (!!q || list.some(r => r.number === current)), brief: !!q }))),
-    !shown.length && h('div.card', null, h('h2', null, q ? 'Δεν βρέθηκε κάτι' : filter === 'main' && (eng || reports.length) ? 'Δεν περιμένει κάτι απάντηση' : 'Δεν υπάρχουν αναφορές ακόμα'),
-      h('p.soft', null, q ? 'Δοκίμασε άλλη λέξη.' : eng ? filter === 'main' ? 'Εδώ μένουν τα προβλήματα και οι αλλαγές που θέλουν έγκριση. Οι υπόλοιπες είναι στο «Όλες».' : 'Οι νέες αναφορές των τεχνικών εμφανίζονται εδώ.' : filter === 'main' && reports.length ? !eng ? 'Στο «Όλες» είναι οι υπόλοιπες δικές σου και όσες αφορούν τα έργα σου.' : 'Οι υπόλοιπες αναφορές είναι στο «Όλες».' : 'Πάτησε «Νέα αναφορά» όταν κάτι διαφέρει από το σχέδιο.')),
+    !shown.length && h('div.card', null, h('h2', null, q ? 'Δεν βρέθηκε κάτι' : filter === 'info' ? 'Δεν υπάρχει νέα ενημέρωση' : filter === 'main' && (eng || reports.length) ? 'Δεν περιμένει κάτι απάντηση' : 'Δεν υπάρχουν αναφορές ακόμα'),
+      h('p.soft', null, q ? 'Δοκίμασε άλλη λέξη.' : eng ? filter === 'info' ? 'Εδώ μένουν οι αναφορές που στάλθηκαν μόνο για ενημέρωση, μέχρι να τις τικάρεις. Μετά τις βρίσκεις στο «Όλες».' : filter === 'main' ? 'Εδώ μένουν τα προβλήματα και οι αλλαγές που θέλουν έγκριση. Οι υπόλοιπες είναι στο «Όλες».' : 'Οι νέες αναφορές των τεχνικών εμφανίζονται εδώ.' : filter === 'main' && reports.length ? !eng ? 'Στο «Όλες» είναι οι υπόλοιπες δικές σου και όσες αφορούν τα έργα σου.' : 'Οι υπόλοιπες αναφορές είναι στο «Όλες».' : 'Πάτησε «Νέα αναφορά» όταν κάτι διαφέρει από το σχέδιο.')),
     eng && me.admin && h('button.new.withpen', { type: 'button', id: 'edit-reasons', onclick: editReasons }, penIcon(), 'Επιλογές προβλήματος'),
     !eng && h('button.main.fab', { onclick: () => go('new') }, 'Νέα αναφορά'));
 }
@@ -313,7 +331,7 @@ function detailView(r) {
         !problem && r.was ? h('div.swap', null, item('Στο σχέδιο', r.was), h('i', { 'aria-hidden': 'true' }, '→'), item('Αλλαγή', r.now)) : item(whatName(r), r.now),
         item('Πρόβλημα που υπήρξε', r.reason), item('Περιγραφή αλλαγής', r.why), !problem && r.kind !== 'request' && r.stage && r.stage !== 'stopped' && item('Στάδιο', r.stage === 'done' ? 'Έγινε ήδη' : 'Δεν έχει γίνει ακόμα'), item('Από', `${r.by.name}, ${time(r.at)}`)),
       r.photos > 0 && h('div.photos', null, Array.from({ length: r.photos }, (_, i) => h('button', { onclick: () => zoom(i + 1), 'aria-label': `Άνοιγμα φωτογραφίας ${i + 1}` }, h('img', { src: photo(r, i + 1), alt: '', loading: 'lazy' }))))),
-    talk, assign,
+    noteCard(r), talk, assign,
     own && h('div', null, ['info', 'pending'].includes(r.status) && h('div.bar', null, !projectOf(r)?.done && h('button.fix', { onclick: () => openFix(r.number, msg) }, 'Επεξεργασία'), h('button.bad', { onclick: e => act('withdraw', {}, e.currentTarget) }, 'Απόσυρση αναφοράς')), !(talk && (open || closed)) && msg));
 }
 
@@ -1251,7 +1269,7 @@ function render(focusId) {
   else body = h('main', null, listView());
   const tab = (to, text, n) => h('button', { 'aria-current': (to ? route === to || (to === 'projects' && route.startsWith('p-')) : !/^(tasks|materials|people|profile|feedback|projects|chat|p-.*|c-.*)$/.test(route)) && 'page', onclick: () => go(to) }, text + (n ? ` (${n})` : ''));
   const nav = h('nav', { 'aria-label': 'Ενότητες' }, tab('', 'Αναφορές', reports.filter(r => r.status === 'pending' && (eng || r.by.id === me.id)).length), tab('tasks', 'Εργασίες', tasks.filter(t => !t.done).length), tab('materials', 'Υλικά', materials.filter(waits).length), tab('projects', 'Έργα', me.role === 'engineer' && requests.length), chatTab()); // the last header button, sign out, is red: .out
-  app.replaceChildren(h('header', null, h('b', null, h('img', { src: 'app-192.png', alt: '', width: 48, height: 48 }), 'SABO Panel Reports System'), peopleButton(),
+  app.replaceChildren(h('header', null, h('b', null, h('button.tohome', { type: 'button', title: 'Στις αναφορές', onclick: () => go('') }, h('img', { src: 'app-192.png', alt: '', width: 48, height: 48 }), 'SABO Panel Reports System')), peopleButton(),
     h('button', { onclick: () => go('profile') }, 'Προφίλ' + (freshFeedback() ? ` (${freshFeedback()})` : '')),
     h('button.out', { onclick: async () => { try { const out = await api('logout', {}); const id = me.id; keepCred(out?.kept); me = null; await forgetAll(id); auth = 'login'; history.replaceState(null, '', location.pathname); } catch (e) { note = e.message; } render(); } }, 'Έξοδος')), nav, body, legal(), ...(!talk && route !== 'chat' ? [bubble()] : []));
   if (route !== lastRoute) { scrollTo(0, 0); lastRoute = route; }

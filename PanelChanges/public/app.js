@@ -8,7 +8,7 @@ const SUB = {
 const kindName = r => SUB[r.kind]?.[r.sub] || KIND[r.kind] || SUB.change[r.kind]; // early reports have the kind of change itself as their category
 const whatName = r => r.kind === 'problem' ? 'Περιγραφή' : r.kind !== 'request' ? 'Αλλαγή' : r.sub === 'material' ? 'Υλικό' : 'Αίτημα';
 const STATUS = { info: 'Ενημέρωση', pending: 'Ανοιχτό πρόβλημα', resolved: 'Λύθηκε', withdrawn: 'Αποσύρθηκε', approved: 'Εγκρίθηκε', rejected: 'Απορρίφθηκε' };
-const asksApproval = r => r.stage === 'stopped' && !['problem', 'request'].includes(r.kind); // the technician stopped until it is approved
+const asksApproval = r => r.stage === 'stopped' && !['problem', 'request'].includes(r.kind) && (!r.reason || ['approved', 'rejected'].includes(r.status)); // the technician stopped until it is approved; with a problem chosen too, it is an open problem instead
 const statusName = r => r.status === 'pending' && asksApproval(r) ? 'Θέλει έγκριση' : STATUS[r.status];
 let REASONS = ['Λάθος επιλογή υλικού', 'Λάθος στο ηλεκτρολογικό σχέδιο', 'Δεν χωράει', 'Δεν υπάρχει στην αποθήκη', 'Άλλο']; // for the last one the person writes the problem
 const ROLES = { technician: 'Τεχνικός', quality: 'Μηχανικός Ελέγχου Ποιότητας', engineer: 'Μελετητής' }; // quality control has the technicians' rights
@@ -363,7 +363,7 @@ function formView(d = draft) {
   // on a problem the description below says the rest, so "other" asks for nothing more
   const reasons = h('fieldset', null, h('legend.withpen', null, h('span', null, 'Ποιο από τα παρακάτω προβλήματα υπήρξε; (προαιρετικά)'), me.admin && h('button.pen', { type: 'button', id: 'edit-reasons', title: 'Επεξεργασία επιλογών', 'aria-label': 'Επεξεργασία επιλογών', onclick: editReasons }, penIcon())), h('div.chips', null, choices.map((t, i) =>
       h('button.chip', { type: 'button', id: 'f-reason-' + i, 'aria-pressed': String(d.reason === t), onclick: () => { d.reason = d.reason === t ? '' : t; keep(); render(d.reason === 'Άλλο' ? problem ? 'f-now' : 'f-other' : 'f-reason-' + i); } }, t))),
-      !problem && d.reason === 'Άλλο' && field('other', 'Ποιο ήταν το πρόβλημα;', { required: true, maxlength: 100, pattern: '.*\\S.*', title: 'Γράψε το πρόβλημα' }), !problem && h('p.soft', null, 'Αν διαλέξεις κάποιο, ο μελετητής θα ασχοληθεί μαζί σου μέχρι να λυθεί.'));
+      !problem && d.reason === 'Άλλο' && field('other', 'Ποιο ήταν το πρόβλημα;', { required: true, maxlength: 100, pattern: '.*\\S.*', title: 'Γράψε το πρόβλημα' }), !problem && h('p.soft', null, 'Αν διαλέξεις κάποιο και πατήσεις «Ναι» στην έγκριση, γίνεται ανοιχτό πρόβλημα μέχρι να λυθεί. Με «Όχι» πάει μόνο για ενημέρωση.'));
   const what = field('now', problem ? 'Περιέγραψε το πρόβλημα' : 'Τι βάζεις ή αλλάζεις', { required: true, class: problem ? null : 'low' }, true);
   return h('section.narrow', null, h('div', null, h('button.plain.goback.big', { type: 'button', onclick: () => go(!d.edit ? '' : d.here ? 'r-' + d.edit : 'projects') }, d.edit && !d.here ? '‹ Έργα' : '‹ Πίσω')), h('h1', null, d.edit ? `Επεξεργασία αναφοράς #${d.edit}` : 'Νέα αναφορά'), h('form', { onsubmit: send },
     h('fieldset', null, h('legend', null, 'Τι συνέβη;'), h('div.opts', null, ['change', 'problem'].map(v => radio('kind', v, KIND[v])))),

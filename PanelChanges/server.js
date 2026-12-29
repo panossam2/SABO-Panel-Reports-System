@@ -71,9 +71,10 @@ let keys = loadPrivate('push-keys.json', null);
 if (!keys) savePrivate('push-keys.json', keys = webpush.generateVAPIDKeys());
 webpush.setVapidDetails(CONTACT.includes('@') ? 'mailto:' + CONTACT : 'mailto:panel-changes@example.com', keys.publicKey, keys.privateKey);
 
-// a report only informs the engineer, unless there is a problem to solve together or the technician stopped and asks for approval
-function asksApproval(r) { return r.stage === 'stopped' && r.kind !== 'problem' && r.kind !== 'request'; }
-function needsHelp(r) { return r.kind === 'problem' || r.kind === 'request' || !!r.reason || asksApproval(r); }
+// a report only informs the engineer, unless there is a problem to solve together or the technician stopped and asks for approval;
+// a change with a problem chosen too is an open problem when it asks for approval, otherwise it only informs
+function asksApproval(r) { return r.stage === 'stopped' && r.kind !== 'problem' && r.kind !== 'request' && (!r.reason || ['approved', 'rejected'].includes(r.status)); }
+function needsHelp(r) { return r.kind === 'problem' || r.kind === 'request' || r.stage === 'stopped'; }
 const TRASH = 'Διαγραμμένες'; // deleted reports are moved here with their photos, so a slip can be put right
 const reports = new Map();
 let lastNumber = loadPrivate('last-number.json', { n: 0 }).n; // a number is not given again when a folder is deleted
@@ -89,7 +90,7 @@ try { // the name this folder had at first
       const r = JSON.parse(fs.readFileSync(f, 'utf8'));
       if (!Number.isInteger(r.number)) throw new Error('no report number');
       if (reports.has(r.number)) throw new Error('report ' + r.number + ' is also in ' + reports.get(r.number).dir + ', this copy is left out');
-      if (r.status === 'pending' && !needsHelp(r)) r.status = 'info'; // from when every report waited for approval
+      if (r.status === 'pending' && !r.reason && !needsHelp(r)) r.status = 'info'; // from when every report waited for approval; those with a problem stay open until solved
       delete r.deleted; // put back by hand
       r.dir = dir; reports.set(r.number, r); lastNumber = Math.max(lastNumber, r.number);
     } catch (e) { console.error('Could not read ' + f + ': ' + e.message); }
@@ -557,7 +558,7 @@ async function api(req, res, url) {
       present(user, full.projectId);
       const asks = !engineer && !full.projectId && full.project && askProject(user, full);
       notify(responsible(full.projectId).filter(id => id !== user.id), {
-        title: (asksApproval(r) ? 'Θέλει έγκριση, ' : (r.stage === 'stopped' ? 'ΕΠΕΙΓΟΝ, ' : '') + (r.reason ? 'Πρόβλημα, ' : '')) + kindName(r) + ': ' + panelName(r),
+        title: (asksApproval(r) ? 'Θέλει έγκριση, ' : (r.stage === 'stopped' ? 'ΕΠΕΙΓΟΝ, ' : '') + (r.reason && full.status === 'pending' ? 'Πρόβλημα, ' : '')) + kindName(r) + ': ' + panelName(r),
         body: user.name + ': ' + (asks ? 'Ζητάει να ανοίξει το έργο «' + r.project + '». ' : '') + (asksApproval(r) ? 'Σταμάτησε η δουλειά. ' : '') + (r.reason ? r.reason + '. ' : '') + (r.tag ? r.tag + ' ' : '') + r.now.slice(0, 140), to: 'r-' + number });
       return pub(full);
     }

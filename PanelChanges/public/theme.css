@@ -177,4 +177,4 @@ dialog.sketch small{color:#ffffffc0}dialog.sketch .skphoto{flex:1;min-height:0;p
 .plain.goback.back{min-height:44px}
 /* the feedback button, last on the profile page */
 .feedback{display:grid;gap:10px}
-.fbitem{display:grid;gap:4px;overflow-wrap:anywhere}.fbitem p{white-space:pre-wrap}.fbitem .count{margin-left:8px}
+.fbitem{display:grid;gap:4px;overflow-wrap:anywhere}.fbitem p{white-space:pre-wrap}.fbitem .count{margin-left:8px}.fbitem .head>b{flex:1}.fbitem .head>.trash{margin:-8px -10px -8px 0}.fbitem .bar{margin-top:8px}

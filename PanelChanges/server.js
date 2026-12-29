@@ -785,16 +785,19 @@ async function api(req, res, url) {
   if (p[0] === 'feedback') { // everybody writes, only the admin engineer reads
     const onlyAdmin = () => { if (!isAdmin(user)) throw new Stop(403, 'Μόνο για τον admin'); };
     if (GET) { onlyAdmin(); return feedback.map(({ read, ...f }) => ({ ...f, fresh: !read.includes(user.id) })); }
-    if (!POST) throw new Stop(404, 'Δεν βρέθηκε');
     const b = await readBody(req, 20000);
-    if (p[1] === 'read') {
+    if (p[1]) { // feedback/<id>/read marks one as read, DELETE feedback/<id> takes it off the list; its text file stays
       onlyAdmin();
-      const next = feedback.map(f => f.read.includes(user.id) ? f : { ...f, read: [...f.read, user.id] });
+      const f = feedback.find(x => x.id === p[1]), DELETE = req.method === 'DELETE' && !p[2];
+      if (!f) throw new Stop(404, 'Δεν βρέθηκε. Ίσως έχει διαγραφεί.');
+      if (!DELETE && !(POST && p[2] === 'read')) throw new Stop(404, 'Δεν βρέθηκε');
+      const next = DELETE ? feedback.filter(x => x !== f) : feedback.map(x => x === f && !f.read.includes(user.id) ? { ...f, read: [...f.read, user.id] } : x);
       savePrivate('feedback.json', next); feedback = next;
       return { ok: true };
     }
+    if (!POST) throw new Stop(404, 'Δεν βρέθηκε');
     const id = str(b.id, 40), text = str(b.text, 2000);
-    if (p[1] || !/^[0-9a-f]{32}$/.test(id)) throw new Stop(400, 'Λάθος δεδομένα');
+    if (!/^[0-9a-f]{32}$/.test(id)) throw new Stop(400, 'Λάθος δεδομένα');
     if (!text) throw new Stop(400, 'Γράψε το feedback σου');
     if (!feedback.some(f => f.id === id)) { // a retry must not add it twice
       const f = { id, text, by: { id: user.id, name: user.name, role: user.role }, at: Date.now(), read: [] }, next = [f, ...feedback];

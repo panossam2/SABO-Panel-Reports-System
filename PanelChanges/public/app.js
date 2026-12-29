@@ -1125,16 +1125,23 @@ function feedbackButton() {
   return h('div.feedback', null, me.admin && h('button.new', { type: 'button', onclick: () => go('feedback') }, `Τα Feedback των χρηστών (${feedbacks.length})` + (freshFeedback() ? `, νέα: ${freshFeedback()}` : '')),
     h('button.new', { type: 'button', id: 'feedback', 'aria-expanded': String(fb.open), onclick: () => { fb.open = !fb.open; fb.sent = false; render(fb.open ? 'fb-text' : 'feedback'); } }, 'Δώσε Feedback. Τι να βελτιώσουμε;'),
     fb.sent && h('p.card', { role: 'status' }, 'Ευχαριστούμε! Το feedback σου στάλθηκε.'),
-    fb.open && h('form.card', { onsubmit: send }, h('label.f', { for: 'fb-text' }, 'Γράψε τι σε δυσκολεύει ή τι θα ήθελες να αλλάξει', h('textarea', { id: 'fb-text', rows: 4, required: true, maxlength: 2000, value: fb.text, oninput: e => { fb.text = e.target.value; } })),
-      h('p.soft', null, 'Το διαβάζει μόνο ο admin, μαζί με το όνομά σου.'), fail, h('button.main', null, 'Αποστολή')));
+    fb.open && h('form.card', { onsubmit: send }, h('label.f', { for: 'fb-text' }, 'Γράψε εδώ.', h('textarea', { id: 'fb-text', rows: 4, required: true, maxlength: 2000, value: fb.text, oninput: e => { fb.text = e.target.value; } })),
+      fail, h('button.main', null, 'Αποστολή')));
 }
 function feedbackView() {
-  if (freshFeedback()) { // seen now; the word "new" stays until the page is drawn again with what the server has
-    feedbacks = feedbacks.map(f => f.fresh ? { ...f, fresh: false, just: true } : f);
-    api('feedback/read', {}).catch(() => {});
-  }
-  return h('section.narrow', null, h('div', null, h('button.plain.goback.back', { type: 'button', onclick: () => go('profile') }, '‹ Πίσω')), h('h1', null, 'Feedback των χρηστών'),
-    feedbacks.length ? h('ul.list', null, feedbacks.map(f => h('li.card.fbitem', null, h('b', null, f.by.name, f.just && h('span.count', null, 'Νέο')), h('p', null, f.text), h('small.soft', null, time(f.at)))))
+  const item = f => { // it stays new until "read" is pressed; the bin asks once more, as on a task
+    const path = 'feedback/' + f.id, sure = confirmDelete === path;
+    return h('li.card.fbitem', null,
+      h('div.head', null, h('b', null, f.by.name, f.fresh && h('span.count', null, 'Νέο')),
+        h('button.trash' + (sure ? '.sure' : ''), { type: 'button', title: 'Διαγραφή', 'aria-label': (sure ? 'Σίγουρα διαγραφή: ' : 'Διαγραφή: ') + 'feedback από ' + f.by.name, onclick: () => {
+          if (!sure) { confirmDelete = path; return render(); }
+          confirmDelete = null; change(path, {}, 'DELETE');
+        } }, sure ? 'Σίγουρα;' : binIcon())),
+      h('p', null, f.text), h('small.soft', null, time(f.at) + (f.fresh ? '' : ', διαβάστηκε')),
+      f.fresh && h('div.bar', null, h('button.good', { type: 'button', 'aria-label': 'Διαβάστηκε: feedback από ' + f.by.name, onclick: e => { e.currentTarget.disabled = true; change(path + '/read', {}); } }, 'Διαβάστηκε')));
+  };
+  return h('section.narrow', null, h('div', null, h('button.plain.goback.back', { type: 'button', onclick: () => go('profile') }, '‹ Πίσω')), h('h1', null, 'Feedback των χρηστών'), note && err(),
+    feedbacks.length ? h('ul.list', null, feedbacks.map(item))
       : h('div.card', null, h('h2', null, 'Δεν υπάρχει feedback ακόμα'), h('p.soft', null, 'Ό,τι γράφουν οι χρήστες στο Προφίλ τους εμφανίζεται εδώ.')));
 }
 
@@ -1191,7 +1198,7 @@ addEventListener('hashchange', () => { note = ''; editing.saved = false; confirm
 async function refresh() {
   if (!me || me.choose || document.hidden) return;
   try {
-    const all = () => JSON.stringify([reports, tasks, materials, projects, leads, chats, requests, feedbacks.map(f => f.id)]), was = all();
+    const all = () => JSON.stringify([reports, tasks, materials, projects, leads, chats, requests, feedbacks.map(f => [f.id, f.fresh])]), was = all();
     if (!busy) await loadLists();
     reports = await api('reports');
     if (all() === was) return;

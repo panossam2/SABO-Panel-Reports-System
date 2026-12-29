@@ -716,22 +716,16 @@ function tasksView() {
   const who = t => t.done ? 'Έγινε. Αν πατήθηκε κατά λάθος, ξετίκαρέ το.' : [t.to ? (taskCrew(t).some(u => u.id !== me.id) && 'Ανάθεση: ' + taskCrew(t).map(u => u.name).join(', ')) : eng && 'Δεν έχει ανατεθεί', t.byId !== me.id && t.by && 'Από ' + t.by].filter(Boolean).join('. ');
   const step = s => ({ add: 'Την έβαλε: ' + s.name, assign: (s.from ? `Μετάθεση από ${s.from} σε ${s.to}` : 'Ανάθεση σε ' + s.to) + ', από ' + s.name, done: 'Έγινε από: ' + s.name, undo: 'Αναίρεση από: ' + s.name, edit: `Διόρθωση από: ${s.name}. Πριν: «${s.from}»`, team: `Υπεύθυνοι τεχνικοί: ${s.to || 'κανένας'}, από ${s.name}` })[s.what] + ', ' + time(s.at);
   const item = t => {
-    const path = 'tasks/' + t.id, sure = confirmDelete === path, open = t.id in moving, crew = taskCrew(t), all = [...techs, ...crew.filter(u => !techs.some(x => x.id === u.id))], shut = () => { delete moving[t.id]; render('mv-' + t.id); }, ed = !t.done && retask[t.id];
+    const path = 'tasks/' + t.id, sure = confirmDelete === path, ed = !t.done && retask[t.id];
     return h(ed ? 'li.editing' : 'li', null,
       h('div.tick', null, h('input', { type: 'checkbox', id: 't-' + t.id, 'aria-label': t.text, checked: !!t.done, disabled: !!ed, onchange: e => change(path + '/done', { done: e.target.checked }) }),
         h('span', null, ed ? taskText(t, ed) : h('span' + (t.done ? '.done' : ''), null, t.text), who(t) && h('small.soft', null, who(t)), gone(t))),
       !t.done && h('button.pen', { type: 'button', id: 'ed-' + t.id, title: 'Επεξεργασία', 'aria-expanded': String(!!ed), 'aria-label': 'Επεξεργασία: ' + t.text, onclick: () => turnTask(t) }, penIcon()),
-      !t.done && !ed && h('button.move', { type: 'button', id: 'mv-' + t.id, 'aria-expanded': String(open), 'aria-label': 'Τεχνικοί: ' + t.text, onclick: () => { if (open) return shut(); moving[t.id] = crew.map(u => u.id); render(all.length ? `to-${t.id}-${all[0].id}` : 'mv-' + t.id); } },
-        'Τεχνικοί'),
       !t.done && (eng || t.byId === me.id) && h('button.trash' + (sure ? '.sure' : ''), { type: 'button', title: 'Διαγραφή', 'aria-label': (sure ? 'Σίγουρα διαγραφή: ' : 'Διαγραφή: ') + t.text, onclick: () => {
         if (!sure) { confirmDelete = path; return render(); }
         confirmDelete = null; change(path, {}, 'DELETE');
       } }, sure ? 'Σίγουρα;' : binIcon()),
-      ed && taskForm(t, ed),
-      !t.done && !ed && open && h('form.taskform', { onsubmit: e => { e.preventDefault(); change(path + '/edit', { text: t.text, team: moving[t.id] }, 'POST', () => { delete moving[t.id]; }); } },
-        h('fieldset', null, h('legend', null, 'Υπεύθυνοι τεχνικοί'), h('p.soft', null, 'Τσέκαρε έναν ή περισσότερους.'),
-          h('div.opts', null, all.map(u => h('label', null, h('input', { type: 'checkbox', id: `to-${t.id}-${u.id}`, checked: moving[t.id].includes(u.id), onchange: e => { const rest = (moving[t.id] || []).filter(x => x !== u.id); moving[t.id] = e.target.checked ? [...rest, u.id] : rest; } }), h('span', null, crewName(u)))))),
-        h('div.bar', null, h('button.good', null, 'Αποθήκευση'), h('button', { type: 'button', onclick: shut }, 'Άκυρο'))));
+      ed && taskForm(t, ed));
   };
   const log = t => h('li', null, h('b', null, t.text), h('span', null, `Έγινε από: ${t.done.name}, ${time(t.done.at)}`), gone(t),
     (t.history || [{ what: 'add', name: t.by, at: t.at }]).slice(0, t.history?.at(-1).what === 'done' ? -1 : undefined).map(s => h('small.soft', null, step(s))),

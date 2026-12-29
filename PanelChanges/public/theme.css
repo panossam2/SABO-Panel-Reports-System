@@ -141,13 +141,12 @@ main.chat .msgs li{flex:none}main.chat .msgs li:first-child{margin-top:auto}main
 .checks .editing>.pen{color:var(--blue)}.checks .taskform{flex:1 1 100%;gap:14px;padding:2px 0 14px}.checks .taskform .opts label{padding:8px 12px}
 @media(max-width:560px){.panel .checks .editing>.pen{margin-left:auto}}
 @media(hover:hover){.checks .pen:not(:disabled):hover{background:none;border-color:transparent;box-shadow:none;transform:none}}
-@media(max-width:560px){.panel .checks li:has(>.pen)>.tick{flex:1 1 100%}.panel .checks li>.move{margin-left:auto}}
+@media(max-width:560px){.panel .checks li:has(>.pen)>.tick{flex:1 1 100%}.panel .checks li>.pen{margin-left:auto}}
 /* a label that only screen readers read */
 .unseen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 /* in a project's facts, the number of panels stands beside the technicians */
 .facts dl{grid-template-columns:fit-content(68%) minmax(0,1fr);column-gap:28px}.facts dl>div:not(:nth-last-child(-n+2)){grid-column:1/-1}
-/* the pencil comes first, so on phones it takes the buttons to the right edge; on computers, while a task is changed, its buttons stand beside the text */
-@media(max-width:560px){.panel .checks li>.pen{margin-left:auto}.panel .checks li>.pen~.move{margin-left:0}}
+/* on computers, while a task is changed, its buttons stand beside the text */
 @media(min-width:561px){.checks .editing>.pen,.checks .editing>.trash{margin-bottom:25px}}
 /* on computers the button for the problem choices stays at the bottom, away from the reports */
 @media(min-width:621px){main:has(>section>#edit-reasons){align-content:stretch;padding-bottom:20px}main>section:has(>#edit-reasons){display:flex;flex-direction:column;gap:16px;align-self:stretch;width:100%}section>#edit-reasons{margin-top:auto}}

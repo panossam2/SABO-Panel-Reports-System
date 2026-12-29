@@ -396,7 +396,7 @@ let tasks = [], materials = [], showDone = false, busy = false, confirmDelete = 
 const newTask = () => ({ id: newId(), panel: '', text: '', team: [] }), newMaterial = () => ({ id: newId(), name: '', qty: '', panel: '' });
 let task = newTask(), material = newMaterial();
 const answers = {}; // replacement being typed, per material
-async function loadLists() { const eng = me.role === 'engineer'; [tasks, materials, projects, techs, leads, chats, requests] = await Promise.all([api('tasks'), api('materials'), api('projects'), api('technicians'), eng ? api('leads') : [], api('chat'), api('requests')]); const list = await api('reasons').catch(() => null); if (list) REASONS = [...list, 'Άλλο']; }
+async function loadLists() { const eng = me.role === 'engineer'; [tasks, materials, projects, techs, leads, chats, requests] = await Promise.all([api('tasks'), api('materials'), api('projects'), api('technicians'), eng ? api('leads') : [], api('chat'), api('requests')]); const list = await api('reasons').catch(() => null); if (list) REASONS = [...list, 'Άλλο']; feedbacks = me?.admin ? await api('feedback').catch(() => feedbacks) : []; }
 let queue = Promise.resolve(), waiting = 0; // quick taps are sent one after the other, none is dropped
 function change(path, body, method, after) {
   busy = true; waiting++; note = '';
@@ -1110,7 +1110,32 @@ function profileView() {
     h('div.card', null, h('dl', null, h('div', null, h('dt', null, 'Ονοματεπώνυμο'), h('dd', null, me.name)), h('div', null, h('dt', null, 'Ρόλος'), h('dd', null, ROLES[me.role])))),
     h('form.card', { onsubmit: submit(async () => { me.phone = (await api('profile', { phone: phone ?? me.phone })).phone; phone = null; phoneSaved = true; }) },
       h('label.f', { for: 'phone' }, 'Κινητό τηλέφωνο (προαιρετικά)', h('input', { id: 'phone', type: 'tel', inputmode: 'tel', autocomplete: 'tel', maxlength: 40, placeholder: 'π.χ. 69XXXXXXXX', value: phone ?? me.phone ?? '', oninput: e => { phone = e.target.value; phoneSaved = false; } })),
-      h('p.soft', null, 'Το βλέπουν όλοι οι χρήστες στα «Άτομα». Άφησέ το κενό για να το σβήσεις.'), note && err(), phoneSaved && h('p', { role: 'status' }, 'Αποθηκεύτηκε.'), h('button.main', null, 'Αποθήκευση')), passwordCard(), me.role !== 'engineer' && pinCard());
+      h('p.soft', null, 'Το βλέπουν όλοι οι χρήστες στα «Άτομα». Άφησέ το κενό για να το σβήσεις.'), note && err(), phoneSaved && h('p', { role: 'status' }, 'Αποθηκεύτηκε.'), h('button.main', null, 'Αποθήκευση')), passwordCard(), me.role !== 'engineer' && pinCard(), feedbackButton());
+}
+// feedback: anyone writes it at the end of the profile page, only the admin engineer reads it
+let feedbacks = [], fb = { id: newId(), text: '', open: false, sent: false };
+const freshFeedback = () => feedbacks.filter(f => f.fresh).length;
+function feedbackButton() {
+  const fail = h('p.err', { role: 'alert', hidden: true });
+  const send = async e => {
+    e.preventDefault(); const btn = e.currentTarget.querySelector('.main'); if (btn.disabled) return; btn.disabled = true; fail.hidden = true;
+    try { await api('feedback', { id: fb.id, text: fb.text.trim() }); } catch (x) { fail.textContent = x.message; fail.hidden = false; btn.disabled = false; return; }
+    fb = { id: newId(), text: '', open: false, sent: true }; if (me.admin) await loadLists().catch(() => {}); render('feedback');
+  };
+  return h('div.feedback', null, me.admin && h('button.new', { type: 'button', onclick: () => go('feedback') }, `Τα Feedback των χρηστών (${feedbacks.length})` + (freshFeedback() ? `, νέα: ${freshFeedback()}` : '')),
+    h('button.new', { type: 'button', id: 'feedback', 'aria-expanded': String(fb.open), onclick: () => { fb.open = !fb.open; fb.sent = false; render(fb.open ? 'fb-text' : 'feedback'); } }, 'Δώσε Feedback. Τι να βελτιώσουμε;'),
+    fb.sent && h('p.card', { role: 'status' }, 'Ευχαριστούμε! Το feedback σου στάλθηκε.'),
+    fb.open && h('form.card', { onsubmit: send }, h('label.f', { for: 'fb-text' }, 'Γράψε τι σε δυσκολεύει ή τι θα ήθελες να αλλάξει', h('textarea', { id: 'fb-text', rows: 4, required: true, maxlength: 2000, value: fb.text, oninput: e => { fb.text = e.target.value; } })),
+      h('p.soft', null, 'Το διαβάζει μόνο ο admin, μαζί με το όνομά σου.'), fail, h('button.main', null, 'Αποστολή')));
+}
+function feedbackView() {
+  if (freshFeedback()) { // seen now; the word "new" stays until the page is drawn again with what the server has
+    feedbacks = feedbacks.map(f => f.fresh ? { ...f, fresh: false, just: true } : f);
+    api('feedback/read', {}).catch(() => {});
+  }
+  return h('section.narrow', null, h('div', null, h('button.plain.goback.back', { type: 'button', onclick: () => go('profile') }, '‹ Πίσω')), h('h1', null, 'Feedback των χρηστών'),
+    feedbacks.length ? h('ul.list', null, feedbacks.map(f => h('li.card.fbitem', null, h('b', null, f.by.name, f.just && h('span.count', null, 'Νέο')), h('p', null, f.text), h('small.soft', null, time(f.at)))))
+      : h('div.card', null, h('h2', null, 'Δεν υπάρχει feedback ακόμα'), h('p.soft', null, 'Ό,τι γράφουν οι χρήστες στο Προφίλ τους εμφανίζεται εδώ.')));
 }
 
 // The copyright line: the last thing on every page, it does not follow the scrolling.
@@ -1123,7 +1148,7 @@ async function forgetAll(id) {
   for (const k in answers) delete answers[k];
   phone = null; phoneSaved = false; pass = newPass(); own = newOwn(); note = welcome = query = ''; filter = 'main'; freshCode = confirmDelete = null;
   allProjects = showDone = false; group = ''; for (const x of [turned, swapping, unfolded]) x.clear();
-  reports = []; tasks = []; materials = []; projects = []; requests = []; leads = []; techs = []; people = []; chats = [];
+  feedbacks = []; fb = { id: newId(), text: '', open: false, sent: false }; reports = []; tasks = []; materials = []; projects = []; requests = []; leads = []; techs = []; people = []; chats = [];
   try { const s = await store('readwrite'); await new Promise(ok => { const q = s.delete('draft'); q.onsuccess = q.onerror = ok; }); } catch {} // the report kept on the phone, with its photos
 }
 let lastRoute;
@@ -1147,28 +1172,29 @@ function render(focusId) {
   else if (project) body = h('main', null, projectView(project));
   else if (route === 'projects' || route.startsWith('p-')) body = h('main', null, projectsView());
   else if (route === 'profile') body = h('main', null, profileView());
+  else if (route === 'feedback' && me.admin) body = h('main', null, feedbackView());
   else if (route === 'people') body = h('main', null, eng ? peopleView() : colleaguesView());
   else if (r) body = h('main.split', null, listView(r.number), detailView(r));
   else body = h('main', null, listView());
-  const tab = (to, text, n) => h('button', { 'aria-current': (to ? route === to || (to === 'projects' && route.startsWith('p-')) : !/^(tasks|materials|people|profile|projects|chat|p-.*|c-.*)$/.test(route)) && 'page', onclick: () => go(to) }, text + (n ? ` (${n})` : ''));
+  const tab = (to, text, n) => h('button', { 'aria-current': (to ? route === to || (to === 'projects' && route.startsWith('p-')) : !/^(tasks|materials|people|profile|feedback|projects|chat|p-.*|c-.*)$/.test(route)) && 'page', onclick: () => go(to) }, text + (n ? ` (${n})` : ''));
   const nav = h('nav', { 'aria-label': 'Ενότητες' }, tab('', 'Αναφορές', reports.filter(r => r.status === 'pending' && (eng || r.by.id === me.id)).length), tab('tasks', 'Εργασίες', tasks.filter(t => !t.done).length), tab('materials', 'Υλικά', materials.filter(waits).length), tab('projects', 'Έργα', me.role === 'engineer' && requests.length), chatTab()); // the last header button, sign out, is red: .out
   app.replaceChildren(h('header', null, h('b', null, h('img', { src: 'app-192.png', alt: '', width: 48, height: 48 }), 'SABO Panel Reports System'), h('button', { onclick: () => go('people') }, 'Άτομα'),
-    h('button', { onclick: () => go('profile') }, 'Προφίλ'),
+    h('button', { onclick: () => go('profile') }, 'Προφίλ' + (freshFeedback() ? ` (${freshFeedback()})` : '')),
     h('button.out', { onclick: async () => { try { const out = await api('logout', {}); const id = me.id; keepCred(out?.kept); me = null; await forgetAll(id); auth = 'login'; history.replaceState(null, '', location.pathname); } catch (e) { note = e.message; } render(); } }, 'Έξοδος')), nav, body, legal(), ...(!talk && route !== 'chat' ? [bubble()] : []));
   if (route !== lastRoute) { scrollTo(0, 0); lastRoute = route; }
   if (talk) { const ul = document.getElementById('msgs'); ul.scrollTop = ul.scrollHeight; } // the newest message, while the top bar stays where it is
   if (focusId) { const el = document.getElementById(focusId); el?.focus(); if (caret != null && el?.type !== 'radio') try { el.setSelectionRange(caret, caret); } catch {} }
 }
 document.addEventListener('touchstart', () => {}, { passive: true }); // lets iPhones show a button being pressed
-addEventListener('hashchange', () => { note = ''; editing.saved = false; confirmDelete = null; showDone = false; phone = null; phoneSaved = false; pass = newPass(); own = newOwn(); if (location.hash !== '#people') freshCode = null; else if (me) loadPeople(); if (me && location.hash !== '#new') refresh(); render(); });
+addEventListener('hashchange', () => { note = ''; editing.saved = false; confirmDelete = null; showDone = false; phone = null; phoneSaved = false; pass = newPass(); own = newOwn(); fb.sent = false; if (location.hash !== '#people') freshCode = null; else if (me) loadPeople(); if (me && location.hash !== '#new') refresh(); render(); });
 
 async function refresh() {
   if (!me || me.choose || document.hidden) return;
   try {
-    const was = JSON.stringify([reports, tasks, materials, projects, leads, chats, requests]);
+    const all = () => JSON.stringify([reports, tasks, materials, projects, leads, chats, requests, feedbacks.map(f => f.id)]), was = all();
     if (!busy) await loadLists();
     reports = await api('reports');
-    if (JSON.stringify([reports, tasks, materials, projects, leads, chats, requests]) === was) return;
+    if (all() === was) return;
     showUnread();
     if (location.hash.startsWith('#c-') && conv) return; // an open conversation updates itself
     if (/^#(tasks|materials|projects|p-|chat$)/.test(location.hash) && document.activeElement?.matches('input:not([type=checkbox]),textarea,select')) return; // not while typing

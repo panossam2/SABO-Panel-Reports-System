@@ -175,3 +175,6 @@ dialog.sketch button:not(:disabled):hover{background:#3a4143;color:#fff}dialog.s
 dialog.sketch small{color:#ffffffc0}dialog.sketch .skphoto{flex:1;min-height:0;position:relative}.skphoto canvas{position:absolute;inset:0;margin:auto;max-width:100%;max-height:100%;touch-action:none;cursor:crosshair;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 /* back, on the profile and the people pages */
 .plain.goback.back{min-height:44px}
+/* the feedback button, last on the profile page */
+.feedback{display:grid;gap:10px}
+.fbitem{display:grid;gap:4px;overflow-wrap:anywhere}.fbitem p{white-space:pre-wrap}.fbitem .count{margin-left:8px}

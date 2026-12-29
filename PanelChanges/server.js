@@ -97,7 +97,7 @@ try { // the name this folder had at first
   } else if (depth < 3) for (const x of fs.readdirSync(path.join(DATA, dir), { withFileTypes: true })) if (x.isDirectory() && (dir || x.name !== TRASH)) find(path.join(dir, x.name), depth + 1);
 })('', 0);
 // what everyone did, one line each, in one text file per month beside the reports; chats and sign-ins are never written here
-const HISTORY = 'Ιστορικό';
+const HISTORY = 'Ιστορικό', FEEDBACK = 'Feedback';
 function log(user, what, x, text) { // x: what it is about, with its project and panel
   const at = Date.now(), [y, m] = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Athens', year: 'numeric', month: '2-digit' }).format(at).split('-'), file = path.join(DATA, HISTORY, y + '-' + m + '.txt');
   const project = x && (x.projectId && projects.find(p => p.id === x.projectId)?.name || x.project), said = String(text || '').replace(/\s+/g, ' ').trim();
@@ -114,7 +114,7 @@ function folderName(text, max, empty) {
   return !s ? empty : /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(s) ? '_' + s : s;
 }
 function reportFolder(r, day) {
-  const panel = folderName(r.panel, 40, 'Χωρίς πίνακα'), project = folderName(r.project, 50, 'Χωρίς έργο'), parent = path.join([TRASH, HISTORY].includes(project) ? project + '_' : project, panel);
+  const panel = folderName(r.panel, 40, 'Χωρίς πίνακα'), project = folderName(r.project, 50, 'Χωρίς έργο'), parent = path.join([TRASH, HISTORY, FEEDBACK].some(x => nameKey(x) === nameKey(project)) ? project + '_' : project, panel);
   const [d, m, y] = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Athens', day: '2-digit', month: '2-digit', year: 'numeric' }).format(day).split('/');
   const name = (r.kind === 'problem' ? 'Problem_' : 'Change_') + panel + '_' + d + m + y;
   fs.mkdirSync(path.join(DATA, parent), { recursive: true });
@@ -329,6 +329,16 @@ async function notify(userIds, message) {
     }
   }));
   return sent;
+}
+// what people want improved: one text file each in the data folder, and the list the admin reads in the app in ./private
+let feedback = loadPrivate('feedback.json', []); // {id,text,by:{id,name},at,read:[admin id]}, newest first
+function feedbackFile(f) {
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Athens', year: 'numeric', month: '2-digit', day: '2-digit' }).format(f.at), base = day + '_' + folderName(f.by.name, 60, 'Χρήστης');
+  const text = '\uFEFF' + ['FEEDBACK', 'Από: ' + f.by.name + ', ' + ROLES[f.by.role], 'Ημερομηνία: ' + when(f.at), '', f.text.replace(/\r?\n/g, '\r\n'), ''].join('\r\n');
+  fs.mkdirSync(path.join(DATA, FEEDBACK), { recursive: true });
+  for (let i = 1; ; i++) { // a second one by the same person on the same day gets _2
+    try { return fs.writeFileSync(path.join(DATA, FEEDBACK, base + (i > 1 ? '_' + i : '') + '.txt'), text, { flag: 'wx' }); } catch (e) { if (e.code !== 'EEXIST' || i > 999) throw e; }
+  }
 }
 const engineers = () => users.filter(u => u.role === 'engineer' && !u.pending).map(u => u.id);
 // who hears about something new: the project's engineers; everyone when there is no project or they have all left
@@ -772,6 +782,27 @@ async function api(req, res, url) {
     return { ok: true };
   }
 
+  if (p[0] === 'feedback') { // everybody writes, only the admin engineer reads
+    const onlyAdmin = () => { if (!isAdmin(user)) throw new Stop(403, 'Μόνο για τον admin'); };
+    if (GET) { onlyAdmin(); return feedback.map(({ read, ...f }) => ({ ...f, fresh: !read.includes(user.id) })); }
+    if (!POST) throw new Stop(404, 'Δεν βρέθηκε');
+    const b = await readBody(req, 20000);
+    if (p[1] === 'read') {
+      onlyAdmin();
+      const next = feedback.map(f => f.read.includes(user.id) ? f : { ...f, read: [...f.read, user.id] });
+      savePrivate('feedback.json', next); feedback = next;
+      return { ok: true };
+    }
+    const id = str(b.id, 40), text = str(b.text, 2000);
+    if (p[1] || !/^[0-9a-f]{32}$/.test(id)) throw new Stop(400, 'Λάθος δεδομένα');
+    if (!text) throw new Stop(400, 'Γράψε το feedback σου');
+    if (!feedback.some(f => f.id === id)) { // a retry must not add it twice
+      const f = { id, text, by: { id: user.id, name: user.name, role: user.role }, at: Date.now(), read: [] }, next = [f, ...feedback];
+      feedbackFile(f); savePrivate('feedback.json', next); feedback = next;
+      notify(users.filter(isAdmin).map(u => u.id).filter(x => x !== user.id), { title: 'Νέο feedback', body: user.name + ': ' + text.slice(0, 160), to: 'feedback' });
+    }
+    return { ok: true };
+  }
   if (p[0] === 'reasons') { // everybody reads them, only the admin engineer changes them
     if (GET) return reasons;
     if (!POST) throw new Stop(404, 'Δεν βρέθηκε');

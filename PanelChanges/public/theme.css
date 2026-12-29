@@ -137,19 +137,21 @@ main.chat .msgs li{flex:none}main.chat .msgs li:first-child{margin-top:auto}main
 .checks .pen{width:40px;min-height:44px;border-color:transparent;background:none}
 /* the pencil on a report, beside its bin */
 .list li>.pen{width:44px;border-color:transparent;background:none}
-@media(hover:hover){.list li>.pen:not(:disabled):hover{background:none;border-color:transparent;box-shadow:none;transform:none}}
+@media(hover:hover){.list li>.pen:not(:disabled):hover{background:color-mix(in srgb,currentColor 16%,transparent);border-color:transparent;box-shadow:none;transform:scale(1.06)}}
 /* a task being changed: its text sits in a blue frame, the technicians and the buttons under it */
 .editing{--blue:light-dark(#0a4fa3,#8fc0ff)}.checks .editing .tick>span{flex:1;gap:4px}
 .edtext{display:block;min-height:50px;resize:none;field-sizing:content;border:2.5px solid var(--blue);background:color-mix(in srgb,var(--blue) 8%,var(--card))}.edtext:focus-visible{outline-color:var(--blue);outline-offset:1px}
 .checks .editing>.pen{color:var(--blue)}.checks .taskform{flex:1 1 100%;gap:14px;padding:2px 0 14px}.checks .taskform .opts label{padding:8px 12px}
 @media(max-width:560px){.panel .checks .editing>.pen{margin-left:auto}}
-@media(hover:hover){.checks .pen:not(:disabled):hover{background:none;border-color:transparent;box-shadow:none;transform:none}}
+@media(hover:hover){.checks .pen:not(:disabled):hover{background:color-mix(in srgb,currentColor 16%,transparent);border-color:transparent;box-shadow:none;transform:scale(1.06)}}
 @media(max-width:560px){.panel .checks li:has(>.pen)>.tick{flex:1 1 100%}.panel .checks li>.pen{margin-left:auto}}
 /* the pencil and the bin on a missing material, as on a task */
 .mathead>div{flex:1}.mathead>.pen,.mathead>.trash{width:40px;min-height:44px;border-color:transparent;background:none}.mathead>.trash{margin-left:-6px}
 .editing .mathead>.pen{color:var(--blue)}.matform{gap:14px}.matform input{max-width:160px}
-@media(hover:hover){.mathead>.pen:not(:disabled):hover{background:none;border-color:transparent;box-shadow:none;transform:none}}
+@media(hover:hover){.mathead>.pen:not(:disabled):hover{background:color-mix(in srgb,currentColor 16%,transparent);border-color:transparent;box-shadow:none;transform:scale(1.06)}}
 @media(max-width:560px){.mathead{flex-wrap:wrap;row-gap:4px}.mathead>div{flex:1 1 calc(100% - 50px)}.mathead>.pen{margin-left:auto}.mathead>.lamp+div:last-child{flex:1}.mathead>div+.trash{margin-left:auto}}
+/* every pencil answers to a press, also with a finger */
+:is(.list li,.checks li,.mathead)>.pen:not(:disabled):active{background:color-mix(in srgb,currentColor 30%,transparent);box-shadow:none;transform:scale(.92)}
 /* the technicians of a task: the dropdown, and under it those already chosen, ticked */
 .crewpick{display:grid;gap:8px}.crewpick select{cursor:pointer}.crewpick select:disabled{opacity:.55;cursor:default}
 .crewpick .opts{grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr))}

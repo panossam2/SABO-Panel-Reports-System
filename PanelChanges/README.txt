@@ -16,7 +16,8 @@ WHAT IT DOES
   - Projects: each project has its panels and its engineers. Panels can be
     read from a Soft1 order in PDF. If a project is missing, the technician
     asks the engineers to open it.
-  - Tasks: anyone can add a task, give it to a technician and tick it off.
+  - Tasks: anyone can add a task, give it to one or more technicians and
+    tick it off.
   - Materials: a list of what is missing for each panel, until it arrives.
   - Chat: engineers and technicians write to everyone, with photos. Quality
     control writes to everyone except each other. Engineers also have a

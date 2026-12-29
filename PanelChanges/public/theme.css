@@ -99,7 +99,7 @@ header button{min-height:47px;font-size:22.6px;padding-block:6px}header button+b
 body[data-view=materials] .card>.bar>.good{display:inline-grid;align-content:center;justify-items:center}
 body[data-view=materials] .card>.bar>.good::after{content:"Παραγγέλθηκε";height:0;overflow:hidden;visibility:hidden}
 /* the small chat window beside the round button; on phones it sits over the button */
-.mini{--up:calc(36px + env(safe-area-inset-bottom));position:fixed;right:90px;bottom:var(--up);z-index:9990;width:min(405px,calc(100vw - 106px));height:min(591px,calc(100dvh - var(--up) - 16px));display:flex;flex-direction:column;overflow:hidden;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 32px #0007}
+.mini{--up:calc(36px + env(safe-area-inset-bottom));position:fixed;right:90px;bottom:var(--up);z-index:9990;width:min(460px,calc(100vw - 106px));height:min(820px,calc(100dvh - var(--up) - 16px));display:flex;flex-direction:column;overflow:hidden;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 32px #0007}
 .mini:focus{outline:none}body:has(.fab) .mini{--up:calc(158px + env(safe-area-inset-bottom))}
 .minibar{flex:none;display:flex;align-items:center;gap:2px;min-height:52px;padding:4px 6px 4px 14px;background:var(--brand);color:var(--onbrand)}.minibar:has(b:not(:first-child)){padding-left:4px}
 .minibar b{flex:1;font-size:18px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -111,7 +111,7 @@ body[data-view=materials] .card>.bar>.good::after{content:"Παραγγέλθη�
 .mini .msgs{min-height:0;overflow-y:auto;overscroll-behavior:contain;justify-content:flex-start;padding:12px}.mini .msgs li{flex:none}.mini .msgs li:first-child{margin-top:auto}
 .mini .msgs .none{color:var(--soft);text-shadow:none}.mini .msgs .photos{width:219px;max-width:100%}
 .mini .say{position:static;flex:none;padding:8px;background:var(--card);border-top:1px solid var(--line)}.mini .sayrow{gap:6px}.mini .sayrow textarea{max-height:110px}.mini .sayrow .main{padding-inline:10px}.mini .say .photos{max-height:180px;overflow-y:auto}
-@media(max-width:620px){.mini,body:has(.fab) .mini{--up:calc(8px + env(safe-area-inset-bottom));right:8px;width:min(405px,calc(100vw - 16px))}}
+@media(max-width:620px){.mini,body:has(.fab) .mini{--up:calc(8px + env(safe-area-inset-bottom));right:8px;width:min(460px,calc(100vw - 16px))}}
 /* an open conversation fills the screen and only its messages scroll, so the top bar stays in place */
 #app:has(>main.chat){height:max(100dvh,640px)}#app:has(>main.chat)>:is(header,nav,footer){flex:none}
 #app>main.chat{display:flex;flex-direction:column;min-height:0}
@@ -126,7 +126,28 @@ main.chat .msgs li{flex:none}main.chat .msgs li:first-child{margin-top:auto}main
 .addtech{width:auto;max-width:100%;min-height:44px;padding:6px 12px;font-weight:600;color:var(--act);border-color:var(--act);cursor:pointer}.addtech option{color:var(--ink);background:var(--card);font-weight:400}.addtech:disabled{opacity:.55;cursor:default}
 @media(min-width:621px){.addtech{width:298px;margin-left:auto}}
 @media(hover:hover){.addtech:not(:disabled):hover{background:color-mix(in srgb,var(--act) 12%,var(--card))}}
+/* the problems to choose from, a bit bigger, and the pencil that changes them */
+.chips button[id^=f-reason-]{font-size:18px;min-height:52px;padding:9px 16px}
+.withpen{display:flex;align-items:center;gap:8px}button.withpen{justify-content:center}
+.pen{flex:none;width:46px;min-height:46px;padding:0;display:grid;place-items:center;color:var(--act)}
+.reason{display:flex;gap:4px;align-items:center}.reason input{flex:1}
+/* a task is ticked only on its square, not on its words */
+.checks .tick{flex:1;display:flex;gap:12px;align-items:center;min-height:52px;padding:8px 0;overflow-wrap:anywhere}.checks .tick>span{display:grid}.checks .tick>input{cursor:pointer}
+/* the pencil on a task; on phones the task's buttons go under its text */
+.checks .pen{width:40px;min-height:44px;border-color:transparent;background:none}
+/* a task being changed: its text sits in a blue frame, the technicians and the buttons under it */
+.editing{--blue:light-dark(#0a4fa3,#8fc0ff)}.checks .editing .tick>span{flex:1;gap:4px}
+.edtext{display:block;min-height:50px;resize:none;field-sizing:content;border:2.5px solid var(--blue);background:color-mix(in srgb,var(--blue) 8%,var(--card))}.edtext:focus-visible{outline-color:var(--blue);outline-offset:1px}
+.checks .editing>.pen{color:var(--blue)}.checks .taskform{flex:1 1 100%;gap:14px;padding:2px 0 14px}.checks .taskform .opts label{padding:8px 12px}
+@media(max-width:560px){.panel .checks .editing>.pen{margin-left:auto}}
+@media(hover:hover){.checks .pen:not(:disabled):hover{background:none;border-color:transparent;box-shadow:none;transform:none}}
+@media(max-width:560px){.panel .checks li:has(>.pen)>.tick{flex:1 1 100%}.panel .checks li>.move{margin-left:auto}}
 /* a label that only screen readers read */
 .unseen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 /* in a project's facts, the number of panels stands beside the technicians */
 .facts dl{grid-template-columns:fit-content(68%) minmax(0,1fr);column-gap:28px}.facts dl>div:not(:nth-last-child(-n+2)){grid-column:1/-1}
+/* the pencil comes first, so on phones it takes the buttons to the right edge; on computers, while a task is changed, its buttons stand beside the text */
+@media(max-width:560px){.panel .checks li>.pen{margin-left:auto}.panel .checks li>.pen~.move{margin-left:0}}
+@media(min-width:561px){.checks .editing>.pen,.checks .editing>.trash{margin-bottom:25px}}
+/* on computers the button for the problem choices stays at the bottom, away from the reports */
+@media(min-width:621px){main:has(>section>#edit-reasons){align-content:stretch;padding-bottom:20px}main>section:has(>#edit-reasons){display:flex;flex-direction:column;gap:16px;align-self:stretch;width:100%}section>#edit-reasons{margin-top:auto}}

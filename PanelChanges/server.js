@@ -124,6 +124,9 @@ let materials = loadList('materials.json');   // {id,name,qty,panel,by,at,status
 let projects = loadList('projects.json')      // earlier projects had one engineer, in lead
   .map(({ lead, ...p }) => ({ ...p, leads: p.leads || [lead] })); // {id,name,panels:[code],details:[{code,title,order}],leads:[{id,name}],techs:[{id,name,at}],at,done?}
 let requests = loadList('project-requests.json'); // projects a technician did not find: {id,name,panels:[code],from:[{id,name}],reports:[number],at}
+// the problems a report can choose from; "other" is not in the list, the app always adds it
+let reasons = fs.existsSync(path.join(DATA, 'reasons.json')) ? loadList('reasons.json') : ['Λάθος επιλογή υλικού', 'Λάθος στο ηλεκτρολογικό σχέδιο', 'Δεν χωράει', 'Δεν υπάρχει στην αποθήκη'];
+const isAdmin = u => u.id === users.find(x => x.role === 'engineer' && !x.pending)?.id; // the oldest engineer account, the one made with the setup code
 const saveRequests = next => { saveList('project-requests.json', next); requests = next; };
 // a panel is kept by its code; its name and technical order are looked up in the project, so they can be filled in later
 function panelName(x) {
@@ -180,8 +183,9 @@ function answerRequests(p, id, by) {
   notify([...new Set(mine.flatMap(x => x.from.map(y => y.id)))].filter(y => y !== by.id), { title: 'Άνοιξε το έργο: ' + p.name, body: 'Το ζήτησες με αναφορά. Τώρα υπάρχει στη λίστα.', to: 'p-' + p.id });
 }
 // engineers see all reports, the others their own and those of the projects they work on
+const crewOf = t => t.team || (t.to ? [t.to] : []); // the technicians of a task: team when there are several, otherwise the one in to
 const seesReport = (user, r) => user.role === 'engineer' || r.by.id === user.id || (!!r.projectId
-  && (!!projects.find(p => p.id === r.projectId)?.techs.some(t => t.id === user.id) || tasks.some(t => t.projectId === r.projectId && t.to?.id === user.id)));
+  && (!!projects.find(p => p.id === r.projectId)?.techs.some(t => t.id === user.id) || tasks.some(t => t.projectId === r.projectId && crewOf(t).some(x => x.id === user.id))));
 const MATERIAL = { open: 'Λείπει', replace: 'Αντικατάσταση', order: 'Για παραγγελία', ordered: 'Παραγγέλθηκε', arrived: 'Ήρθε' };
 
 const KIND = { change: 'Αλλαγή', problem: 'Πρόβλημα', request: 'Αίτημα' };
@@ -469,7 +473,7 @@ async function api(req, res, url) {
   const { user, s } = cur, engineer = user.role === 'engineer';
   const onlyEngineer = () => { if (!engineer) throw new Stop(403, 'Μόνο για μελετητές'); };
 
-  if (p[0] === 'me' && GET) return { id: user.id, name: user.name, role: user.role, phone: user.phone || '', face: user.face || 0, choose: !!s.choose, pin: !!user.pin, trial: TRIAL, pushKey: keys.publicKey };
+  if (p[0] === 'me' && GET) return { id: user.id, name: user.name, role: user.role, phone: user.phone || '', face: user.face || 0, choose: !!s.choose, pin: !!user.pin, admin: isAdmin(user), trial: TRIAL, pushKey: keys.publicKey };
   if (p[0] === 'logout' && POST) {
     sessions = sessions.filter(x => x !== s); subs = subs.filter(x => x.session !== s.hash);
     savePrivate('sessions.json', sessions); savePrivate('subscriptions.json', subs);
@@ -639,12 +643,13 @@ async function api(req, res, url) {
 
   if (p[0] === 'tasks') {
     // engineers see everything and the history; the others what they added or were given, and for a few minutes what they just ticked, to undo a slip
-    const mine = t => engineer || t.byId === user.id || t.to?.id === user.id, slip = t => t.done.id === user.id && Date.now() - t.done.at < 10 * 60e3;
+    const mine = t => engineer || t.byId === user.id || crewOf(t).some(x => x.id === user.id), slip = t => t.done.id === user.id && Date.now() - t.done.at < 10 * 60e3;
     if (GET) return engineer ? tasks : tasks.filter(t => t.done ? slip(t) : mine(t)).map(({ history, ...t }) => t);
     const technician = id => { const u = users.find(x => x.id === id && x.role !== 'engineer' && !x.pending); if (!u) throw new Stop(400, 'Διάλεξε τεχνικό'); return { id: u.id, name: u.name }; };
-    const tell = t => t.to && t.to.id !== user.id && notify([t.to.id], { title: 'Σου ανατέθηκε εργασία' + (t.panel ? ': ' + panelName(t) : ''), body: user.name + ': ' + t.text.slice(0, 140), to: 'tasks', tag: 'task-' + t.id });
+    const tell = (t, before = []) => notify(crewOf(t).map(x => x.id).filter(i => i !== user.id && !before.includes(i)), { // only those it was given to just now
+      title: 'Σου ανατέθηκε εργασία' + (t.panel ? ': ' + panelName(t) : ''), body: user.name + ': ' + t.text.slice(0, 140), to: 'tasks', tag: 'task-' + t.id });
     const event = (what, more) => ({ what, name: user.name, at: Date.now(), ...more });
-    const b = await readBody(req, 5000), t = p[1] && tasks.find(x => x.id === p[1]);
+    const b = await readBody(req, 50000), t = p[1] && tasks.find(x => x.id === p[1]);
     if (POST && !p[1]) {
       const id = str(b.id, 40), text = str(b.text, 300);
       if (!/^[0-9a-f]{32}$/.test(id)) throw new Stop(400, 'Λάθος δεδομένα');
@@ -667,9 +672,23 @@ async function api(req, res, url) {
       if (!mine(t)) throw new Stop(403, 'Δεν επιτρέπεται');
       if (t.done) throw new Stop(400, 'Η εργασία έχει ήδη γίνει');
       const to = technician(b.to);
-      if (t.to?.id === to.id) return { ok: true };
-      const given = { ...t, to, history: [...(t.history || [{ what: 'add', name: t.by, at: t.at }]), event('assign', { ...(t.to && { from: t.to.name }), to: to.name })] };
-      next = tasks.map(x => x === t ? given : x); saveList('checklist.json', next); tasks = next; tell(given);
+      if (!t.team && t.to?.id === to.id) return { ok: true };
+      const { team, ...rest } = t, had = crewOf(t);
+      const given = { ...rest, to, history: [...(t.history || [{ what: 'add', name: t.by, at: t.at }]), event('assign', { ...(t.to && { from: had.map(x => x.name).join(', ') }), to: to.name })] };
+      next = tasks.map(x => x === t ? given : x); saveList('checklist.json', next); tasks = next; tell(given, had.map(x => x.id));
+      return { ok: true };
+    } else if (POST && p[2] === 'edit') { // the text and the technicians, by anyone who sees the task
+      if (!mine(t)) throw new Stop(403, 'Δεν επιτρέπεται');
+      if (t.done) throw new Stop(400, 'Η εργασία έχει ήδη γίνει');
+      const text = str(b.text, 300), had = crewOf(t);
+      if (!text) throw new Stop(400, 'Γράψε τι πρέπει να γίνει');
+      const crew = [...new Set(Array.isArray(b.team) ? b.team : [])].map(i => had.find(x => x.id === i) || technician(i));
+      const other = crew.length !== had.length || crew.some(x => !had.some(y => y.id === x.id));
+      if (text === t.text && !other) return { ok: true };
+      const { to, team, ...rest } = t;
+      const fixed = { ...rest, text, ...(crew.length && { to: crew[0] }), ...(crew.length > 1 && { team: crew }), history: [...(t.history || [{ what: 'add', name: t.by, at: t.at }]),
+        ...(text !== t.text ? [event('edit', { from: t.text })] : []), ...(other ? [event('team', { to: crew.map(x => x.name).join(', ') })] : [])] };
+      next = tasks.map(x => x === t ? fixed : x); saveList('checklist.json', next); tasks = next; tell(fixed, had.map(x => x.id));
       return { ok: true };
     } else if (req.method === 'DELETE') { // engineers remove any open task, the rest only their own; what is done stays in the history
       if (t.done) throw new Stop(403, 'Έχει γίνει και μένει στο ιστορικό');
@@ -717,6 +736,15 @@ async function api(req, res, url) {
     return { ok: true };
   }
 
+  if (p[0] === 'reasons') { // everybody reads them, only the admin engineer changes them
+    if (GET) return reasons;
+    if (!POST) throw new Stop(404, 'Δεν βρέθηκε');
+    if (!isAdmin(user)) throw new Stop(403, 'Μόνο για τον admin μελετητή');
+    const b = await readBody(req, 20000), next = (Array.isArray(b.reasons) ? b.reasons : []).map(v => str(v, 60)).filter(Boolean).slice(0, 30);
+    if (new Set([...next, 'Άλλο'].map(nameKey)).size <= next.length) throw new Stop(400, 'Κάποια επιλογή υπάρχει δύο φορές');
+    saveList('reasons.json', next); reasons = next;
+    return reasons;
+  }
   if (p[0] === 'technicians' && GET) return users.filter(u => u.role !== 'engineer' && !u.pending).map(u => ({ id: u.id, name: u.name, role: u.role })); // whom a task can be given to
   if (p[0] === 'leads' && GET) { onlyEngineer(); return users.filter(u => u.role === 'engineer' && !u.pending).map(u => ({ id: u.id, name: u.name })); }
   if (p[0] === 'chat') { // one room for all engineers, and one for each pair of people; engineers and technicians write to everyone, quality control to everyone except each other

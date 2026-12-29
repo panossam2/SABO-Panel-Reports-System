@@ -10,7 +10,7 @@ const whatName = r => r.kind === 'problem' ? 'Περιγραφή' : r.kind !== '
 const STATUS = { info: 'Ενημέρωση', pending: 'Ανοιχτό πρόβλημα', resolved: 'Λύθηκε', withdrawn: 'Αποσύρθηκε', approved: 'Εγκρίθηκε', rejected: 'Απορρίφθηκε' };
 const asksApproval = r => r.stage === 'stopped' && !['problem', 'request'].includes(r.kind); // the technician stopped until it is approved
 const statusName = r => r.status === 'pending' && asksApproval(r) ? 'Θέλει έγκριση' : STATUS[r.status];
-const REASONS = ['Λάθος επιλογή υλικού', 'Λάθος στο ηλεκτρολογικό σχέδιο', 'Δεν χωράει', 'Δεν υπάρχει στην αποθήκη', 'Άλλο']; // for the last one the person writes the problem
+let REASONS = ['Λάθος επιλογή υλικού', 'Λάθος στο ηλεκτρολογικό σχέδιο', 'Δεν χωράει', 'Δεν υπάρχει στην αποθήκη', 'Άλλο']; // for the last one the person writes the problem
 const ROLES = { technician: 'Τεχνικός', quality: 'Μηχανικός Ελέγχου Ποιότητας', engineer: 'Μελετητής' }; // quality control has the technicians' rights
 const as = role => ({ technician: 'τεχνικός', quality: 'μηχανικός ελέγχου ποιότητας' }[role] || 'μελετητής');
 const DEMO = window.DEMO_API;
@@ -202,6 +202,35 @@ function camIcon() {
   icon.innerHTML = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.7"/></svg>';
   return icon;
 }
+function penIcon() {
+  const icon = h('span.bin', { 'aria-hidden': 'true' });
+  icon.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-4.5L16.5 4a2 2 0 0 1 2.8 0l.7.7a2 2 0 0 1 0 2.8L8.500 19 4 20zM14.500 6l3.500 3.500"/></svg>';
+  return icon;
+}
+// the problems a report can choose from: one list for everybody, changed only by the admin engineer (me.admin, from the server); the last one, "other", always stays
+function editReasons() {
+  let rows = REASONS.slice(0, -1).map(t => ({ was: t, text: t }));
+  const list = h('div.list'), fail = h('p.err', { role: 'alert' });
+  const draw = at => {
+    list.replaceChildren(...rows.map((o, i) => h('div.reason', null,
+      h('input', { id: 'reason-' + i, 'aria-label': 'Επιλογή ' + (i + 1), autocomplete: 'off', maxlength: 60, value: o.text, oninput: e => { o.text = e.target.value; } }),
+      h('button.trash', { type: 'button', title: 'Αφαίρεση', 'aria-label': 'Αφαίρεση: ' + (o.text || 'επιλογή ' + (i + 1)), onclick: () => { rows = rows.filter(x => x !== o); draw(Math.min(i, rows.length - 1)); } }, binIcon()))));
+    if (at != null) document.getElementById('reason-' + at)?.focus();
+  };
+  const save = async e => {
+    e.preventDefault(); const btn = e.currentTarget.querySelector('.good'); btn.disabled = true; fail.textContent = '';
+    try {
+      REASONS = [...await api('reasons', { reasons: rows.map(o => o.text.trim()).filter(Boolean) }), 'Άλλο'];
+      for (const x of [draft, fixing]) { const o = x?.reason && rows.find(y => y.was === x.reason); if (o) x.reason = o.text.trim(); } // a chosen one keeps its place under the new name
+      keep(true); d.close(); render('edit-reasons');
+    } catch (x) { btn.disabled = false; fail.textContent = x.message; }
+  };
+  const d = h('dialog.ask', { onclose: () => d.remove(), 'aria-labelledby': 'ask-title' }, h('h2', { id: 'ask-title' }, 'Επιλογές προβλήματος'),
+    h('p.soft', null, 'Αλλάζουν για όλους. Οι αναφορές που έχουν σταλεί μένουν όπως είναι και το «Άλλο» υπάρχει πάντα.'),
+    h('form', { onsubmit: save }, list, h('button', { type: 'button', onclick: () => { rows.push({ was: null, text: '' }); draw(rows.length - 1); } }, 'Προσθήκη επιλογής'), fail,
+      h('div.bar', null, h('button.good', null, 'Αποθήκευση'), h('button', { type: 'button', autofocus: true, onclick: () => d.close() }, 'Άκυρο'))));
+  draw(); document.body.append(d); d.showModal();
+}
 function trashButton(r, current) {
   const ask = () => {
     const fail = h('p.err', { role: 'alert' });
@@ -233,6 +262,7 @@ function listView(current) {
       part(kind, first, title, shown.filter(r => (r.status === 'pending') === first), none, list => h('ul.list', null, list.map(row)), { open: list => list.length > 0 && (!!q || list.some(r => r.number === current)), brief: !!q }))),
     !shown.length && h('div.card', null, h('h2', null, q ? 'Δεν βρέθηκε κάτι' : filter === 'main' && (eng || reports.length) ? 'Δεν περιμένει κάτι απάντηση' : 'Δεν υπάρχουν αναφορές ακόμα'),
       h('p.soft', null, q ? 'Δοκίμασε άλλη λέξη.' : eng ? filter === 'main' ? 'Εδώ μένουν τα προβλήματα και οι αλλαγές που θέλουν έγκριση. Οι υπόλοιπες είναι στο «Όλες».' : 'Οι νέες αναφορές των τεχνικών εμφανίζονται εδώ.' : filter === 'main' && reports.length ? !eng ? 'Στο «Όλες» είναι οι υπόλοιπες δικές σου και όσες αφορούν τα έργα σου.' : 'Οι υπόλοιπες αναφορές είναι στο «Όλες».' : 'Πάτησε «Νέα αναφορά» όταν κάτι διαφέρει από το σχέδιο.')),
+    eng && me.admin && h('button.new.withpen', { type: 'button', id: 'edit-reasons', onclick: editReasons }, penIcon(), 'Επιλογές προβλήματος'),
     !eng && h('button.main.fab', { onclick: () => go('new') }, 'Νέα αναφορά'));
 }
 
@@ -290,8 +320,9 @@ async function openFix(n, msg) {
       const blob = await res.blob();
       photos.push(await new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = no; f.readAsDataURL(blob); }));
     }
-    const listed = !r.reason || (r.reason !== 'Άλλο' && REASONS.includes(r.reason));
-    fixing = { ...newDraft(), edit: r.number, before: whereText(r), pick: 'other', ...(msg && { here: true, pick: r.projectId || 'other', project: r.projectId ? '' : r.project || '', panel: r.panel }), kind: r.kind, sub: r.sub, now: r.now, why: r.why || '', reason: listed ? r.reason || '' : 'Άλλο', other: listed ? '' : r.reason, approval: r.stage === 'stopped' ? 'yes' : 'no', photos };
+    const had = r.kind === 'problem' && r.reason !== 'Άλλο' && !REASONS.includes(r.reason) ? r.reason : ''; // chosen before it left the list
+    const listed = !r.reason || !!had || (r.reason !== 'Άλλο' && REASONS.includes(r.reason));
+    fixing = { ...newDraft(), edit: r.number, had, before: whereText(r), pick: 'other', ...(msg && { here: true, pick: r.projectId || 'other', project: r.projectId ? '' : r.project || '', panel: r.panel }), kind: r.kind, sub: r.sub, now: r.now, why: r.why || '', reason: listed ? r.reason || '' : 'Άλλο', other: listed ? '' : r.reason, approval: r.stage === 'stopped' ? 'yes' : 'no', photos };
     go('edit');
   } catch { const text = 'Η αναφορά δεν άνοιξε για επεξεργασία. Δοκίμασε ξανά.'; if (msg) msg.textContent = text; else { note = text; render(); } }
 }
@@ -301,7 +332,8 @@ function formView(d = draft) {
   if (!KIND[d.kind]) { d.sub = d.kind; d.kind = 'change'; } // kept on the phone from an earlier version
   if (!SUB[d.kind]?.[d.sub]) d.sub = Object.keys(SUB[d.kind] || {})[0] || '';
   if (d.approval !== 'yes') d.approval = 'no';
-  if (!REASONS.includes(d.reason)) d.reason = '';
+  const choices = d.had && !REASONS.includes(d.had) ? [d.had, ...REASONS] : REASONS;
+  if (!choices.includes(d.reason)) d.reason = '';
   d.other ??= '';
   const problem = d.kind === 'problem';
   const field = (k, label, props = {}, area) => h('label.f', { for: 'f-' + k }, label, h(area ? 'textarea' : 'input', { id: 'f-' + k, value: d[k], autocomplete: 'off', maxlength: area ? 1000 : 80, oninput: e => { d[k] = e.target.value; keep(); }, ...props }));
@@ -320,7 +352,7 @@ function formView(d = draft) {
     e.preventDefault(); if (sending) return;
     sending = true; note = ''; render();
     try {
-      const r = await api(d.edit ? `reports/${d.edit}/edit` : 'reports', { ...d, shots: undefined, shotAt: d.shots?.[0] || 0, ...placeOf(d), stage: !problem && d.approval === 'yes' ? 'stopped' : '', tag: '', was: '', reason: d.reason === 'Άλλο' ? d.other : d.reason, other: undefined, ...(problem && { why: '', reason: d.reason }) }); // fields hidden for this category are not sent
+      const r = await api(d.edit ? `reports/${d.edit}/edit` : 'reports', { ...d, shots: undefined, shotAt: d.shots?.[0] || 0, ...placeOf(d), stage: !problem && d.approval === 'yes' ? 'stopped' : '', tag: '', was: '', reason: d.reason === 'Άλλο' ? d.other : d.reason, other: undefined, had: undefined, ...(problem && { why: '', reason: d.reason }) }); // fields hidden for this category are not sent
       await loadLists().catch(() => {});
       reports = [r, ...reports.filter(x => x.number !== r.number)];
       if (d.edit) { fixing = null; sending = false; go('r-' + r.number); return; }
@@ -329,7 +361,7 @@ function formView(d = draft) {
     } catch (x) { sending = false; note = x.offline && !d.edit ? 'Δεν υπάρχει σύνδεση. Η αναφορά κρατήθηκε στο κινητό, πάτησε «Αποστολή» όταν έχεις σήμα.' : x.message; render(); }
   };
   // on a problem the description below says the rest, so "other" asks for nothing more
-  const reasons = h('fieldset', null, h('legend', null, 'Ποιο από τα παρακάτω προβλήματα υπήρξε; (προαιρετικά)'), h('div.chips', null, REASONS.map((t, i) =>
+  const reasons = h('fieldset', null, h('legend.withpen', null, h('span', null, 'Ποιο από τα παρακάτω προβλήματα υπήρξε; (προαιρετικά)'), me.admin && h('button.pen', { type: 'button', id: 'edit-reasons', title: 'Επεξεργασία επιλογών', 'aria-label': 'Επεξεργασία επιλογών', onclick: editReasons }, penIcon())), h('div.chips', null, choices.map((t, i) =>
       h('button.chip', { type: 'button', id: 'f-reason-' + i, 'aria-pressed': String(d.reason === t), onclick: () => { d.reason = d.reason === t ? '' : t; keep(); render(d.reason === 'Άλλο' ? problem ? 'f-now' : 'f-other' : 'f-reason-' + i); } }, t))),
       !problem && d.reason === 'Άλλο' && field('other', 'Ποιο ήταν το πρόβλημα;', { required: true, maxlength: 100, pattern: '.*\\S.*', title: 'Γράψε το πρόβλημα' }), !problem && h('p.soft', null, 'Αν διαλέξεις κάποιο, ο μελετητής θα ασχοληθεί μαζί σου μέχρι να λυθεί.'));
   const what = field('now', problem ? 'Περιέγραψε το πρόβλημα' : 'Τι βάζεις ή αλλάζεις', { required: true, class: problem ? null : 'low' }, true);
@@ -356,7 +388,7 @@ let tasks = [], materials = [], showDone = false, busy = false, confirmDelete = 
 const newTask = () => ({ id: newId(), panel: '', text: '', to: '' }), newMaterial = () => ({ id: newId(), name: '', qty: '', panel: '' });
 let task = newTask(), material = newMaterial();
 const answers = {}; // replacement being typed, per material
-async function loadLists() { const eng = me.role === 'engineer'; [tasks, materials, projects, techs, leads, chats, requests] = await Promise.all([api('tasks'), api('materials'), api('projects'), api('technicians'), eng ? api('leads') : [], api('chat'), api('requests')]); }
+async function loadLists() { const eng = me.role === 'engineer'; [tasks, materials, projects, techs, leads, chats, requests] = await Promise.all([api('tasks'), api('materials'), api('projects'), api('technicians'), eng ? api('leads') : [], api('chat'), api('requests')]); const list = await api('reasons').catch(() => null); if (list) REASONS = [...list, 'Άλλο']; }
 let queue = Promise.resolve(), waiting = 0; // quick taps are sent one after the other, none is dropped
 function change(path, body, method, after) {
   busy = true; waiting++; note = '';
@@ -635,7 +667,30 @@ const remove = (path, label) => h('button.plain.bad', { type: 'button', onclick:
 }, 'aria-label': (confirmDelete === path ? 'Σίγουρα διαγραφή: ' : 'Διαγραφή: ') + label }, confirmDelete === path ? 'Σίγουρα;' : 'Διαγραφή');
 
 const crewName = t => t.name + (techs.find(u => u.id === t.id)?.role === 'quality' ? ' (Έλεγχος Ποιότητας)' : '');
-let techs = [], moving = {}; // moving: the technician chosen for a task, by task id
+const taskCrew = t => t.team || (t.to ? [t.to] : []); // the technicians of a task: team when there are several, otherwise the one in to
+// the pencil on a task: its text is changed in its own place, with a checklist of technicians under it, for engineers and for the technicians who see the task
+let retask = {}; // tasks being changed, by id: the text, the ticked technicians and what went wrong
+function turnTask(t) {
+  if (retask[t.id]) { delete retask[t.id]; return render('ed-' + t.id); }
+  delete moving[t.id]; retask[t.id] = { text: t.text, on: new Set(taskCrew(t).map(u => u.id)), fail: '' }; render('te-' + t.id);
+  const el = document.getElementById('te-' + t.id); el?.setSelectionRange(el.value.length, el.value.length);
+}
+const taskText = (t, o) => h('textarea.edtext', { id: 'te-' + t.id, form: 'tf-' + t.id, rows: 1, 'aria-label': 'Τι πρέπει να γίνει', required: true, maxlength: 300, value: o.text, oninput: e => { o.text = e.target.value; },
+  onkeydown: e => { if (e.key === 'Escape') turnTask(t); else if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); e.target.form.requestSubmit(); } } });
+function taskForm(t, o) {
+  const crew = taskCrew(t), on = o.on;
+  const all = [...techs, ...crew.filter(u => !techs.some(x => x.id === u.id))];
+  const save = async e => {
+    e.preventDefault(); const btn = e.currentTarget.querySelector('.good'); if (btn.disabled) return; btn.disabled = true;
+    try { await api(`tasks/${t.id}/edit`, { text: o.text.trim(), team: [...on] }); } catch (x) { o.fail = x.message; render('te-' + t.id); return; }
+    await loadLists().catch(() => {}); note = ''; delete retask[t.id]; render('ed-' + t.id);
+  };
+  return h('form.taskform', { id: 'tf-' + t.id, onsubmit: save }, o.fail && h('p.err', { role: 'alert' }, o.fail),
+      h('fieldset', null, h('legend', null, 'Υπεύθυνοι τεχνικοί'), h('p.soft', null, 'Τσέκαρε έναν ή περισσότερους.'),
+        h('div.opts', null, all.map(u => h('label', null, h('input', { type: 'checkbox', id: `te-${t.id}-${u.id}`, checked: on.has(u.id), onchange: e => { on[e.target.checked ? 'add' : 'delete'](u.id); } }), h('span', null, crewName(u)))))),
+      h('div.bar', null, h('button.good', null, 'Αποθήκευση'), h('button', { type: 'button', onclick: () => turnTask(t) }, 'Άκυρο')));
+}
+let techs = [], moving = {}; // moving: the technicians ticked for a task while its checklist is open, by task id
 function techSelect(id, value, first, skip, pick) {
   const el = h('select', { id, required: !first, 'aria-label': first ? null : 'Τεχνικός', onchange: e => pick(e.target.value) }, h('option', { value: '' }, first || 'Διάλεξε τεχνικό'), techs.filter(u => u.id !== skip).map(u => h('option', { value: u.id }, crewName(u))));
   el.value = techs.some(u => u.id === value && u.id !== skip) ? value : ''; return el;
@@ -658,21 +713,25 @@ const adder = (key, title, form) => fold('.panel', key, false, {}, null, h('span
 const unfold = (kind, x) => { turned.delete(kind); turned.delete(JSON.stringify([kind, workOf(x)])); turned.add(JSON.stringify([kind, workOf(x), panelOf(x)])); }; // shows where a new one went
 function tasksView() {
   const eng = me.role === 'engineer', left = tasks.filter(t => !t.done), past = tasks.filter(t => t.done).sort((a, b) => b.done.at - a.done.at); // the others get only what they ticked in the last minutes
-  const who = t => t.done ? 'Έγινε. Αν πατήθηκε κατά λάθος, ξετίκαρέ το.' : [t.to ? (t.to.id !== me.id && 'Ανάθεση: ' + t.to.name) : eng && 'Δεν έχει ανατεθεί', t.byId !== me.id && t.by && 'Από ' + t.by].filter(Boolean).join('. ');
-  const step = s => ({ add: 'Την έβαλε: ' + s.name, assign: (s.from ? `Μετάθεση από ${s.from} σε ${s.to}` : 'Ανάθεση σε ' + s.to) + ', από ' + s.name, done: 'Έγινε από: ' + s.name, undo: 'Αναίρεση από: ' + s.name })[s.what] + ', ' + time(s.at);
+  const who = t => t.done ? 'Έγινε. Αν πατήθηκε κατά λάθος, ξετίκαρέ το.' : [t.to ? (taskCrew(t).some(u => u.id !== me.id) && 'Ανάθεση: ' + taskCrew(t).map(u => u.name).join(', ')) : eng && 'Δεν έχει ανατεθεί', t.byId !== me.id && t.by && 'Από ' + t.by].filter(Boolean).join('. ');
+  const step = s => ({ add: 'Την έβαλε: ' + s.name, assign: (s.from ? `Μετάθεση από ${s.from} σε ${s.to}` : 'Ανάθεση σε ' + s.to) + ', από ' + s.name, done: 'Έγινε από: ' + s.name, undo: 'Αναίρεση από: ' + s.name, edit: `Διόρθωση από: ${s.name}. Πριν: «${s.from}»`, team: `Υπεύθυνοι τεχνικοί: ${s.to || 'κανένας'}, από ${s.name}` })[s.what] + ', ' + time(s.at);
   const item = t => {
-    const path = 'tasks/' + t.id, sure = confirmDelete === path, verb = t.to ? 'Μετάθεση' : 'Ανάθεση', open = t.id in moving;
-    return h('li', null,
-      h('label', null, h('input', { type: 'checkbox', id: 't-' + t.id, checked: !!t.done, onchange: e => change(path + '/done', { done: e.target.checked }) }),
-        h('span', null, h('span' + (t.done ? '.done' : ''), null, t.text), who(t) && h('small.soft', null, who(t)), gone(t))),
-      !t.done && h('button.move', { type: 'button', id: 'mv-' + t.id, 'aria-expanded': String(open), 'aria-label': `${verb} σε ${t.to ? 'άλλον ' : ''}τεχνικό: ${t.text}`, onclick: () => { if (open) delete moving[t.id]; else moving[t.id] = ''; render(open ? 'mv-' + t.id : 'to-' + t.id); } },
-        verb, h('span.wide', null, t.to ? ' σε άλλον τεχνικό' : ' σε τεχνικό')),
+    const path = 'tasks/' + t.id, sure = confirmDelete === path, open = t.id in moving, crew = taskCrew(t), all = [...techs, ...crew.filter(u => !techs.some(x => x.id === u.id))], shut = () => { delete moving[t.id]; render('mv-' + t.id); }, ed = !t.done && retask[t.id];
+    return h(ed ? 'li.editing' : 'li', null,
+      h('div.tick', null, h('input', { type: 'checkbox', id: 't-' + t.id, 'aria-label': t.text, checked: !!t.done, disabled: !!ed, onchange: e => change(path + '/done', { done: e.target.checked }) }),
+        h('span', null, ed ? taskText(t, ed) : h('span' + (t.done ? '.done' : ''), null, t.text), who(t) && h('small.soft', null, who(t)), gone(t))),
+      !t.done && h('button.pen', { type: 'button', id: 'ed-' + t.id, title: 'Επεξεργασία', 'aria-expanded': String(!!ed), 'aria-label': 'Επεξεργασία: ' + t.text, onclick: () => turnTask(t) }, penIcon()),
+      !t.done && !ed && h('button.move', { type: 'button', id: 'mv-' + t.id, 'aria-expanded': String(open), 'aria-label': 'Τεχνικοί: ' + t.text, onclick: () => { if (open) return shut(); moving[t.id] = crew.map(u => u.id); render(all.length ? `to-${t.id}-${all[0].id}` : 'mv-' + t.id); } },
+        'Τεχνικοί'),
       !t.done && (eng || t.byId === me.id) && h('button.trash' + (sure ? '.sure' : ''), { type: 'button', title: 'Διαγραφή', 'aria-label': (sure ? 'Σίγουρα διαγραφή: ' : 'Διαγραφή: ') + t.text, onclick: () => {
         if (!sure) { confirmDelete = path; return render(); }
         confirmDelete = null; change(path, {}, 'DELETE');
       } }, sure ? 'Σίγουρα;' : binIcon()),
-      !t.done && open && h('form.bar', { onsubmit: e => { e.preventDefault(); change(path + '/assign', { to: moving[t.id] }, 'POST', () => { delete moving[t.id]; }); } },
-        techSelect('to-' + t.id, moving[t.id], '', t.to?.id, v => { moving[t.id] = v; }), h('button.main', null, verb)));
+      ed && taskForm(t, ed),
+      !t.done && !ed && open && h('form.taskform', { onsubmit: e => { e.preventDefault(); change(path + '/edit', { text: t.text, team: moving[t.id] }, 'POST', () => { delete moving[t.id]; }); } },
+        h('fieldset', null, h('legend', null, 'Υπεύθυνοι τεχνικοί'), h('p.soft', null, 'Τσέκαρε έναν ή περισσότερους.'),
+          h('div.opts', null, all.map(u => h('label', null, h('input', { type: 'checkbox', id: `to-${t.id}-${u.id}`, checked: moving[t.id].includes(u.id), onchange: e => { const rest = (moving[t.id] || []).filter(x => x !== u.id); moving[t.id] = e.target.checked ? [...rest, u.id] : rest; } }), h('span', null, crewName(u)))))),
+        h('div.bar', null, h('button.good', null, 'Αποθήκευση'), h('button', { type: 'button', onclick: shut }, 'Άκυρο'))));
   };
   const log = t => h('li', null, h('b', null, t.text), h('span', null, `Έγινε από: ${t.done.name}, ${time(t.done.at)}`), gone(t),
     (t.history || [{ what: 'add', name: t.by, at: t.at }]).slice(0, t.history?.at(-1).what === 'done' ? -1 : undefined).map(s => h('small.soft', null, step(s))),
@@ -940,7 +999,7 @@ const legal = () => h('footer', null, '© 2026 Panagiotis Samaras, Power Distrib
 // signing out leaves nothing half-done behind: no unsent report, task, material, project or message, and no open lists or searches
 async function forgetAll(id) {
   unfoldedOf = ''; try { localStorage.removeItem(openKey(id)); } catch {}
-  clearTimeout(saving); draft = fixing = null; task = newTask(); material = newMaterial(); plan = null; editing = { id: '' }; edits.clear(); moving = {}; typed = {}; conv = null;
+  clearTimeout(saving); draft = fixing = null; task = newTask(); material = newMaterial(); plan = null; editing = { id: '' }; edits.clear(); moving = {}; retask = {}; typed = {}; conv = null;
   for (const k in replies) delete replies[k];
   for (const k in answers) delete answers[k];
   phone = null; phoneSaved = false; pass = newPass(); own = newOwn(); note = welcome = query = ''; filter = 'main'; freshCode = confirmDelete = null;

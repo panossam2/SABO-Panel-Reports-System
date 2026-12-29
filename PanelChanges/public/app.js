@@ -10,7 +10,7 @@ const whatName = r => r.kind === 'problem' ? 'Περιγραφή' : r.kind !== '
 const STATUS = { info: 'Ενημέρωση', pending: 'Ανοιχτό πρόβλημα', resolved: 'Λύθηκε', withdrawn: 'Αποσύρθηκε', approved: 'Εγκρίθηκε', rejected: 'Απορρίφθηκε' };
 const asksApproval = r => r.stage === 'stopped' && !['problem', 'request'].includes(r.kind); // the technician stopped until it is approved
 const statusName = r => r.status === 'pending' && asksApproval(r) ? 'Θέλει έγκριση' : STATUS[r.status];
-const REASONS = ['Δεν χωράει', 'Δεν υπάρχει στην αποθήκη', 'Λάθος στο ηλεκτρολογικό σχέδιο', 'Άλλο']; // for the last one the person writes the problem
+const REASONS = ['Δεν χωράει', 'Δεν υπάρχει στην αποθήκη', 'Λάθος στο ηλεκτρολογικό σχέδιο', 'Ελαττωματικό υλικό', 'Άλλο']; // for the last one the person writes the problem
 const ROLES = { technician: 'Τεχνικός', quality: 'Μηχανικός Ελέγχου Ποιότητας', engineer: 'Μελετητής' }; // quality control has the technicians' rights
 const as = role => ({ technician: 'τεχνικός', quality: 'μηχανικός ελέγχου ποιότητας' }[role] || 'μελετητής');
 const DEMO = window.DEMO_API;

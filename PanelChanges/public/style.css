@@ -50,12 +50,14 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:8px}legend{font-weight:600
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
 .chips{display:flex;flex-wrap:wrap;gap:6px}.chips button{min-height:44px;padding:6px 12px;font-weight:500;font-size:15px}
 .shoot{display:grid;gap:8px;justify-items:start}.shoot button{font-size:14px;min-height:44px;padding:6px 14px}.shoot button:first-child{width:100%;min-height:84px;font-size:19px}
-.fab{position:fixed;left:16px;right:16px;bottom:calc(36px + env(safe-area-inset-bottom));max-width:420px;margin:auto;min-height:58px;font-size:18px;box-shadow:0 4px 14px #0004}
+.fab{position:fixed;left:16px;right:16px;bottom:calc(36px + env(safe-area-inset-bottom));--l:16px;--r:16px;left:var(--l);right:var(--r);width:calc(100% - var(--l) - var(--r));margin:0;min-height:108px;font-size:clamp(36px,10.5vw,46px);line-height:1.2;box-shadow:0 4px 14px #0004}
 .code{font-size:38px;font-weight:700;letter-spacing:.04em;text-align:center;padding:14px;background:var(--bg);border-radius:8px}
 .notice{background:#f5b800;color:#16191a;border-radius:12px;padding:14px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}.notice span{flex:1 1 220px}.notice button{background:#16191a;color:#fff;border:0}
 ol{margin:0;padding-left:22px;display:grid;gap:6px}
-@media(min-width:900px){.split{grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:start}.split .fab{position:static;max-width:none;margin:0}.row[aria-current=true]{border-color:var(--act)}}
+@media(min-width:900px){.split{grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:start}.split .fab{position:static;width:auto;margin:0}.row[aria-current=true]{border-color:var(--act)}}
 @media(max-width:899px){.split .hide{display:none}}
+/* the new report button runs from the first tab to the last header button: the same side paddings as nav and header */
+@media(min-width:621px){.fab{--l:max(8px,calc(50vw - 588px));--r:max(16px,calc(50vw - 580px))}}
 .chips{margin-top:8px}
 nav{background:#16191a;padding:0 max(8px,calc(50vw - 588px));display:flex}
 nav button{flex:0 1 auto;min-height:50px;border:0;border-bottom:4px solid transparent;border-radius:0;background:none;color:#c9ccc5;padding:8px 10px}nav button[aria-current]{color:#fff;border-color:#f5b800}

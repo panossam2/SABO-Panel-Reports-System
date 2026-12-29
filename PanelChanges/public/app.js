@@ -3,7 +3,7 @@
 // Requests are no longer offered in the form; their names stay so that earlier ones still read correctly.
 const KIND = { change: 'Αλλαγή', problem: 'Πρόβλημα', request: 'Αίτημα' };
 const SUB = {
-  change: { device: 'Αλλαγή Υλικού', wiring: 'Αλλαγή Καλωδίωσης', layout: 'Αλλαγή Διάταξης', other: 'Άλλη Αλλαγή' },
+  change: { device: 'Αλλαγή Υλικού', wiring: 'Αλλαγή Καλωδίωσης', layout: 'Αλλαγή Διάταξης Πίνακα', other: 'Άλλη Αλλαγή' },
   request: { material: 'Παραγγελία Υλικού', labels: 'Ταμπελάκια', ask: 'Άλλο Αίτημα' } };
 const kindName = r => SUB[r.kind]?.[r.sub] || KIND[r.kind] || SUB.change[r.kind]; // early reports have the kind of change itself as their category
 const whatName = r => r.kind === 'problem' ? 'Περιγραφή' : r.kind !== 'request' ? 'Αλλαγή' : r.sub === 'material' ? 'Υλικό' : 'Αίτημα';
@@ -226,7 +226,7 @@ function listView(current) {
     h('span', null, h('b', null, (grouped ? kindName(r) : panelName(r)) + (r.tag ? '  ' + r.tag : '')), h('span.clip', null, r.now),
       h('small.soft', null, r.stage === 'stopped' && r.status === 'pending' && h('span.urgent', null, 'Σταμάτησε η δουλειά. '), [statusName(r), !grouped && projectName(r), r.by.name, time(r.at), r.status === 'pending' && r.assigned && 'Ανάθεση: ' + r.assigned.name].filter(Boolean).join(', ')), gone(r))), trashButton(r, current));
   return h('section.narrow' + (current ? '.hide' : ''), null, !current && pushNotice(), note && !current && err(),
-    h('div.bar', null, chip('main', eng ? `Σε αναμονή (${waiting})` : 'Δικές μου'), chip('all', 'Όλες'),
+    h('div.bar', null, chip('main', eng ? `Σε αναμονή (${waiting})` : `Δικές μου (${reports.filter(main).length})`), chip('all', eng ? 'Όλες' : `Όλες (${waiting})`),
       h('input', { id: 'q', type: 'search', value: query, placeholder: 'Αναζήτηση', 'aria-label': 'Αναζήτηση', oninput: e => { query = e.target.value; render('q'); } })),
     !grouped ? h('ul.list', null, shown.slice(0, 200).map(row)) : shown.length > 0 && h('div.panels', null, [['rwait', true, 'Σε αναμονή', 'Δεν περιμένει κάτι απάντηση.'], ['rdone', false, 'Ολοκληρώθηκε', 'Εδώ πάνε όσες απαντήθηκαν ή ήταν μόνο για ενημέρωση.']].map(([kind, first, title, none]) =>
       part(kind, first, title, shown.filter(r => (r.status === 'pending') === first), none, list => h('ul.list', null, list.map(row)), { open: list => list.length > 0 && (!!q || list.some(r => r.number === current)), brief: !!q }))),
@@ -449,6 +449,21 @@ function requestCards(eng) {
     h('span', null, h('b', null, q.name), h('small.soft', null, eng ? `Πίνακας: ${q.panels.join(', ')}` : 'Περιμένει να το ανοίξει μελετητής'), h('small.soft', null, (eng ? 'Από ' + q.from.map(crewName).join(', ') + ', ' : '') + time(q.at))),
     h('div.bar', null, eng && h('button.main', { onclick: () => openRequest(q) }, 'Άνοιγμα έργου'), q.reports.filter(n => reports.some(x => x.number === n)).slice(-1).map(n => h('button', { onclick: () => go('r-' + n) }, 'Αναφορά')), remove('requests/' + q.id, 'αίτημα ' + q.name))))));
 }
+const folded = new Set(); // projects whose panels were closed by hand; they all start open when coming to the projects
+function workRow(p, row) {
+  if (p.panels.length < 2) return h('li', null, row);
+  const open = !folded.has(p.id), id = 'wp-' + p.id;
+  return h('li.work', null, row,
+    h('button.plain.tog', { type: 'button', id, 'aria-expanded': String(open), 'aria-label': 'Πίνακες: ' + p.name, onclick: () => { folded[open ? 'add' : 'delete'](p.id); render(id); } }),
+    open && h('ul.lines', null, p.panels.map(x => { const d = p.details?.find(y => y.code === x), more = [d?.title, d?.order].filter(Boolean).join(' / '); return h('li.pline', null, h('span', null, x, more && h('small.soft', null, more))); })));
+}
+// what technicians and quality control read about a project, right in the list; only engineers open it, to change it
+function projectFacts(p) {
+  const item = (t, ...d) => h('div', null, h('dt', null, t), h('dd', null, ...d));
+  return h('div.facts', null, h('h2', null, p.name), h('dl', null, p.done && item('Ολοκληρώθηκε', time(p.done)), item(leadsLabel(p), leadNames(p)),
+    item('Υπεύθυνοι τεχνικοί', p.techs.length ? p.techs.map(t => h('div', null, crewName(t), h('small.soft', null, ' από ' + time(t.at)))) : 'Κανένας ακόμα'),
+    p.panels.length === 1 ? item('Πίνακας', panelName({ projectId: p.id, panel: p.panels[0] })) : item('Πίνακες', p.panels.length ? String(p.panels.length) : 'Κανένας ακόμα')));
+}
 let allProjects = false; // engineers start with their own projects
 function projectsView() {
   plan ||= newPlan();
@@ -467,7 +482,7 @@ function projectsView() {
           h('button', { type: 'button', onclick: () => { plan.rows.push(newPanel()); render(`pr-${plan.rows.length - 1}-code`); } }, 'Προσθήκη κι άλλου πίνακα'),
           h('p.soft', null, 'Μπορείς να επικολλήσεις πολλούς μαζί από Excel, στο πεδίο «Κωδικός».'),
           fileBox(plan, 'pr', plan.rows.map(x => x.code).filter(Boolean), x => { x.saved = true; render(); })), h('button.main', null, 'Δημιουργία έργου'))),
-    h('ul.list', null, shown.map(p => h('li', null, h('button.row', { onclick: () => go('p-' + p.id) }, h('span', null, h('b', null, p.name), h('span', null, leadsLabel(p) + ': ' + leadNames(p)),
+    h('ul.list', null, shown.map(p => workRow(p, !eng ? projectFacts(p) : h('button.row', { onclick: () => go('p-' + p.id) }, h('span', null, h('b', null, p.name), h('span', null, leadsLabel(p) + ': ' + leadNames(p)),
       h('small.soft', null, [p.done && 'Ολοκληρώθηκε', p.panels.length === 1 ? '1 πίνακας' : `${p.panels.length} πίνακες`, p.techs.length ? 'Τεχνικοί: ' + p.techs.map(crewName).join(', ') : 'Κανένας τεχνικός ακόμα'].filter(Boolean).join('. '))))))),
     !shown.length && h('div.card', null, h('h2', null, mine ? 'Δεν έχεις έργο που τρέχει' : 'Δεν τρέχει κάποιο έργο'), h('p.soft', null, mine && kept.length ? 'Εδώ εμφανίζονται τα έργα που συμμετέχεις. Όλα του τμήματος είναι στα «Συνολικά Έργα».' : eng ? 'Φτιάξε το πρώτο έργο πιο πάνω.' : 'Τα έργα που ανοίγει ο μελετητής εμφανίζονται εδώ.')),
     done > 0 && h('button', { onclick: () => { showDone = !showDone; render(); } }, showDone ? 'Απόκρυψη ολοκληρωμένων' : `Εμφάνιση ολοκληρωμένων (${done})`));
@@ -778,7 +793,7 @@ async function forgetAll() {
   for (const k in replies) delete replies[k];
   for (const k in answers) delete answers[k];
   phone = null; phoneSaved = false; pass = newPass(); own = newOwn(); note = welcome = query = ''; filter = 'main'; freshCode = confirmDelete = null;
-  allProjects = showDone = false; group = ''; for (const x of [turned, swapping]) x.clear();
+  allProjects = showDone = false; group = ''; for (const x of [turned, swapping, folded]) x.clear();
   reports = []; tasks = []; materials = []; projects = []; requests = []; leads = []; techs = []; people = []; chats = [];
   try { const s = await store('readwrite'); await new Promise(ok => { const q = s.delete('draft'); q.onsuccess = q.onerror = ok; }); } catch {} // the report kept on the phone, with its photos
 }
@@ -805,15 +820,15 @@ function render(focusId) {
   else if (r) body = h('main.split', null, listView(r.number), detailView(r));
   else body = h('main', null, listView());
   const tab = (to, text, n) => h('button', { 'aria-current': (to ? route === to || (to === 'projects' && route.startsWith('p-')) : !/^(tasks|materials|people|profile|projects|chat|p-.*|c-.*)$/.test(route)) && 'page', onclick: () => go(to) }, text + (n ? ` (${n})` : ''));
-  const nav = h('nav', { 'aria-label': 'Ενότητες' }, tab('', 'Αναφορές'), tab('tasks', 'Εργασίες', tasks.filter(t => !t.done).length), tab('materials', 'Υλικά', materials.filter(waits).length), tab('projects', 'Έργα', me.role === 'engineer' && requests.length));
+  const nav = h('nav', { 'aria-label': 'Ενότητες' }, tab('', 'Αναφορές'), tab('tasks', 'Εργασίες', tasks.filter(t => !t.done).length), tab('materials', 'Υλικά', materials.filter(waits).length), tab('projects', 'Έργα', me.role === 'engineer' && requests.length)); // the last header button, sign out, is red: .out
   app.replaceChildren(h('header', null, h('b', null, h('img', { src: 'app-192.png', alt: '', width: 48, height: 48 }), 'SABO Panel Reports System'), h('button', { onclick: () => go('people') }, 'Άτομα'),
     h('button', { onclick: () => go('profile') }, 'Προφίλ'),
-    h('button', { onclick: async () => { try { const out = await api('logout', {}); keepCred(out?.kept); me = null; await forgetAll(); auth = 'login'; history.replaceState(null, '', location.pathname); } catch (e) { note = e.message; } render(); } }, 'Έξοδος')), nav, body, legal(), ...(!talk && route !== 'chat' ? [bubble()] : []));
+    h('button.out', { onclick: async () => { try { const out = await api('logout', {}); keepCred(out?.kept); me = null; await forgetAll(); auth = 'login'; history.replaceState(null, '', location.pathname); } catch (e) { note = e.message; } render(); } }, 'Έξοδος')), nav, body, legal(), ...(!talk && route !== 'chat' ? [bubble()] : []));
   if (route !== lastRoute || talk) { scrollTo(0, talk ? document.documentElement.scrollHeight : 0); lastRoute = route; }
   if (focusId) { const el = document.getElementById(focusId); el?.focus(); if (caret != null && el?.type !== 'radio') try { el.setSelectionRange(caret, caret); } catch {} }
 }
 document.addEventListener('touchstart', () => {}, { passive: true }); // lets iPhones show a button being pressed
-addEventListener('hashchange', () => { note = ''; confirmDelete = null; showDone = false; phone = null; phoneSaved = false; pass = newPass(); own = newOwn(); if (location.hash !== '#people') freshCode = null; else if (me) loadPeople(); if (me && location.hash !== '#new') refresh(); render(); });
+addEventListener('hashchange', () => { if (!/^#(projects|p-)/.test(location.hash)) folded.clear(); note = ''; confirmDelete = null; showDone = false; phone = null; phoneSaved = false; pass = newPass(); own = newOwn(); if (location.hash !== '#people') freshCode = null; else if (me) loadPeople(); if (me && location.hash !== '#new') refresh(); render(); });
 
 async function refresh() {
   if (!me || me.choose || document.hidden) return;

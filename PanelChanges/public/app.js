@@ -15,6 +15,7 @@ const ROLES = { technician: 'Τεχνικός', quality: 'Μηχανικός Ε�
 const as = role => ({ technician: 'τεχνικός', quality: 'μηχανικός ελέγχου ποιότητας' }[role] || 'μελετητής');
 const DEMO = window.DEMO_API;
 const app = document.getElementById('app');
+let fixing = null; // a sent report being corrected by its technician, while its project is not open yet
 let me = null, reports = [], filter = 'main', query = '', draft = null, sending = false, note = '', pushOn = false, freshCode = null;
 
 // Everything typed by people goes in as text, never as HTML.
@@ -32,7 +33,7 @@ function h(tag, props, ...kids) {
 }
 const go = to => { if (location.hash.slice(1) === to) render(); else location.hash = to; };
 const time = t => new Date(t).toLocaleString('el-GR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-const photo = (r, i) => DEMO ? DEMO.photo(r, i) : `api/photos/${r.number}/${i}`;
+const photo = (r, i) => DEMO ? DEMO.photo(r, i) : `api/photos/${r.number}/${i}${r.edited ? '?v=' + r.edited : ''}`; // the phone keeps photos, so a corrected report needs a new address
 
 async function api(path, body, method) {
   if (DEMO) return DEMO.call(path, body, method);
@@ -251,7 +252,7 @@ function detailView(r) {
   const talk = ((open && eng) || r.history.length > 0) && h('div.card', null, h('h2', null, approval ? 'Έγκριση αλλαγής' : open || closed ? 'Επίλυση προβλήματος' : 'Ιστορικό'),
     r.history.length > 0 && h('ul.log', null, r.history.map(x => h('li', null, h('small.soft', null, x.name + ', ' + time(x.at)), step(x) && h('b', null, step(x)), x.comment && h('span', null, x.comment)))),
     open && (eng || own) && [h('label.f', { for: 'comment' }, own ? 'Μήνυμα στον μελετητή' : 'Μήνυμα στον τεχνικό', comment), msg,
-      h('div.bar', null, !(eng && approval) && h('button.main', { onclick: e => act('message', {}, e.currentTarget) }, 'Αποστολή'), eng && !approval && h('button.good', { onclick: e => act('resolve', {}, e.currentTarget) }, 'Το πρόβλημα λύθηκε'),
+      h('div.bar', null, !(eng && approval) && h('button.main', { onclick: e => act('message', {}, e.currentTarget) }, 'Αποστολή μηνύματος'), eng && !approval && h('button.good', { onclick: e => act('resolve', {}, e.currentTarget) }, 'Το πρόβλημα λύθηκε'),
         eng && approval && h('button.good', { onclick: e => act('approve', {}, e.currentTarget) }, 'Έγκριση'), eng && approval && h('button.bad', { onclick: e => act('reject', {}, e.currentTarget) }, 'Απόρριψη'))],
     closed && (eng || own) && h('details.more', null, h('summary', null, approval ? 'Χρειάζεται αλλαγή;' : 'Δεν λύθηκε;'), h('label.f', { for: 'comment' }, 'Τι συμβαίνει ακόμα; (προαιρετικά)', comment), msg, h('button', { onclick: e => act('reopen', {}, e.currentTarget) }, 'Άνοιγμα ξανά')));
   const others = leads.filter(u => u.id !== (r.assigned ? r.assigned.id : me.id));
@@ -267,7 +268,7 @@ function detailView(r) {
     } }, h('label.f', { for: 'assign-to' }, 'Ανάθεση σε άλλον μελετητή', to), fail, h('button', null, 'Αποστολή στον μελετητή'));
   }
   const zoom = i => showPhoto(photo(r, i), `Φωτογραφία ${i}`);
-  return h('section.narrow', null, h('div', null, back()),
+  return h('section.narrow', null, h('div', null, h('button.plain.goback', { type: 'button', onclick: () => go('') }, '‹ Πίσω')),
     h('div.card', null, h('div.head', null, lamp(r.status), h('div', null, h('h1', null, panelName(r)), h('p', null, `${statusName(r)}, αναφορά #${r.number}`))),
       r.stage === 'stopped' && r.status === 'pending' && h('p.urgent', null, asksApproval(r) ? 'Σταμάτησε η δουλειά. Περιμένει έγκριση.' : 'Σταμάτησε η δουλειά. Περιμένει απάντηση.'),
       h('dl', null, item('Έργο', gone(r) ? h('span', null, projectName(r), ' ', gone(r)) : requests.some(q => q.reports.includes(r.number)) ? h('span', null, projectName(r), h('small.gone', null, ' Περιμένει να ανοίξει το έργο')) : projectName(r)), item(leadsLabel(projectOf(r)), leadNames(projectOf(r))), item('Ανατέθηκε σε', r.assigned && `${r.assigned.name}, από ${r.assigned.by}`), item('Υπεύθυνοι τεχνικοί', projectOf(r)?.techs.map(crewName).join(', ')), item('Είδος', kindName(r)), item('Στοιχείο', r.tag),
@@ -275,12 +276,26 @@ function detailView(r) {
         item('Πρόβλημα που υπήρξε', r.reason), item('Περιγραφή αλλαγής', r.why), !problem && r.kind !== 'request' && r.stage && r.stage !== 'stopped' && item('Στάδιο', r.stage === 'done' ? 'Έγινε ήδη' : 'Δεν έχει γίνει ακόμα'), item('Από', `${r.by.name}, ${time(r.at)}`)),
       r.photos > 0 && h('div.photos', null, Array.from({ length: r.photos }, (_, i) => h('button', { onclick: () => zoom(i + 1), 'aria-label': `Άνοιγμα φωτογραφίας ${i + 1}` }, h('img', { src: photo(r, i + 1), alt: '', loading: 'lazy' }))))),
     talk, assign,
-    h('div', null, h('div.bar', null, h('button.main', { onclick: () => go('') }, 'Επιστροφή στις αναφορές'),
-      own && ['info', 'pending'].includes(r.status) && h('button.bad', { onclick: e => act('withdraw', {}, e.currentTarget) }, 'Απόσυρση αναφοράς')), own && !(talk && (open || closed)) && msg));
+    own && h('div', null, ['info', 'pending'].includes(r.status) && h('div.bar', null, !projectOf(r)?.done && h('button.fix', { onclick: () => openFix(r.number, msg) }, 'Επεξεργασία'), h('button.bad', { onclick: e => act('withdraw', {}, e.currentTarget) }, 'Απόσυρση αναφοράς')), !(talk && (open || closed)) && msg));
 }
 
-function formView() {
-  const d = draft;
+// msg: where the report's own screen shows an error; from there the project and panel stay filled in, from a request they are typed again
+async function openFix(n, msg) {
+  const r = reports.find(x => x.number === n); if (!r) return;
+  try {
+    const photos = [];
+    for (let i = 1; i <= r.photos; i++) {
+      if (DEMO) { photos.push(photo(r, i)); continue; }
+      const res = await fetch(photo(r, i)); if (!res.ok) throw 0;
+      const blob = await res.blob();
+      photos.push(await new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = no; f.readAsDataURL(blob); }));
+    }
+    const listed = !r.reason || (r.reason !== 'Άλλο' && REASONS.includes(r.reason));
+    fixing = { ...newDraft(), edit: r.number, before: whereText(r), pick: 'other', ...(msg && { here: true, pick: r.projectId || 'other', project: r.projectId ? '' : r.project || '', panel: r.panel }), kind: r.kind, sub: r.sub, now: r.now, why: r.why || '', reason: listed ? r.reason || '' : 'Άλλο', other: listed ? '' : r.reason, approval: r.stage === 'stopped' ? 'yes' : 'no', photos };
+    go('edit');
+  } catch { const text = 'Η αναφορά δεν άνοιξε για επεξεργασία. Δοκίμασε ξανά.'; if (msg) msg.textContent = text; else { note = text; render(); } }
+}
+function formView(d = draft) {
   d.ask = me.role !== 'engineer';
   if (d.kind === 'request') d.kind = 'change'; // an unsent request keeps its text and photos
   if (!KIND[d.kind]) { d.sub = d.kind; d.kind = 'change'; } // kept on the phone from an earlier version
@@ -297,7 +312,7 @@ function formView() {
       if (d.photos.length >= 10) { note = 'Έως 10 φωτογραφίες.'; break; }
       try { d.photos.push(await shrink(f)); (d.shots ||= [])[d.photos.length - 1] = e.target === cam ? Date.now() : f.lastModified || Date.now(); } catch { note = 'Μια φωτογραφία δεν άνοιξε. Δοκίμασε να τη βγάλεις ξανά.'; }
     }
-    keep(true); if (draft === d && location.hash === '#new') render();
+    keep(true); if (d.edit ? fixing === d && location.hash === '#edit' : draft === d && location.hash === '#new') render();
   };
   const cam = h('input', { id: 'f-cam', type: 'file', accept: 'image/*', capture: 'environment', hidden: true, onchange: add });
   const pick = h('input', { id: 'f-pick', type: 'file', accept: 'image/*', multiple: true, hidden: true, onchange: add });
@@ -305,17 +320,19 @@ function formView() {
     e.preventDefault(); if (sending) return;
     sending = true; note = ''; render();
     try {
-      const r = await api('reports', { ...d, shots: undefined, shotAt: d.shots?.[0] || 0, ...placeOf(d), stage: !problem && d.approval === 'yes' ? 'stopped' : '', tag: '', was: '', reason: d.reason === 'Άλλο' ? d.other : d.reason, other: undefined, ...(problem && { why: '', reason: '' }) }); // fields hidden for this category are not sent
+      const r = await api(d.edit ? `reports/${d.edit}/edit` : 'reports', { ...d, shots: undefined, shotAt: d.shots?.[0] || 0, ...placeOf(d), stage: !problem && d.approval === 'yes' ? 'stopped' : '', tag: '', was: '', reason: d.reason === 'Άλλο' ? d.other : d.reason, other: undefined, ...(problem && { why: '', reason: '' }) }); // fields hidden for this category are not sent
       await loadLists().catch(() => {});
       reports = [r, ...reports.filter(x => x.number !== r.number)];
+      if (d.edit) { fixing = null; sending = false; go('r-' + r.number); return; }
       const next = newDraft(); next.pick = d.pick; next.project = d.project; next.panel = d.panel; draft = next; keep(true);
       sending = false; go('r-' + r.number);
-    } catch (x) { sending = false; note = x.offline ? 'Δεν υπάρχει σύνδεση. Η αναφορά κρατήθηκε στο κινητό, πάτησε «Αποστολή» όταν έχεις σήμα.' : x.message; render(); }
+    } catch (x) { sending = false; note = x.offline && !d.edit ? 'Δεν υπάρχει σύνδεση. Η αναφορά κρατήθηκε στο κινητό, πάτησε «Αποστολή» όταν έχεις σήμα.' : x.message; render(); }
   };
   const what = field('now', problem ? 'Ποιο είναι το πρόβλημα;' : 'Τι βάζεις ή αλλάζεις', { required: true, class: problem ? null : 'low' }, true);
-  return h('section.narrow', null, h('div', null, back()), h('h1', null, 'Νέα αναφορά'), h('form', { onsubmit: send },
+  return h('section.narrow', null, h('div', null, d.edit ? h('button.plain', { type: 'button', onclick: () => go(d.here ? 'r-' + d.edit : 'projects') }, d.here ? '‹ Πίσω' : '‹ Έργα') : back()), h('h1', null, d.edit ? `Επεξεργασία αναφοράς #${d.edit}` : 'Νέα αναφορά'), h('form', { onsubmit: send },
     h('fieldset', null, h('legend', null, 'Τι συνέβη;'), h('div.opts', null, ['change', 'problem'].map(v => radio('kind', v, KIND[v])))),
     SUB[d.kind] && h('fieldset', null, h('legend', null, 'Τι είδους αλλαγή;'), h('div.opts', null, Object.entries(SUB[d.kind]).map(([v, t]) => radio('sub', v, t)))),
+    d.edit && !d.here && h('p.soft', null, `Γράψε ξανά το έργο και τον πίνακα. Πριν: ${d.before}`),
     placeFields(d, 'f', { freePanel: true, saved: keep }),
     what,
     !problem && field('why', 'Περιγραφή αλλαγής (προαιρετικά)', {}, true),
@@ -325,7 +342,7 @@ function formView() {
       h('button.chip', { type: 'button', id: 'f-reason-' + i, 'aria-pressed': String(d.reason === t), onclick: () => { d.reason = d.reason === t ? '' : t; keep(); render(d.reason === 'Άλλο' ? 'f-other' : 'f-reason-' + i); } }, t))),
       d.reason === 'Άλλο' && field('other', 'Ποιο ήταν το πρόβλημα;', { required: true, maxlength: 100, pattern: '.*\\S.*', title: 'Γράψε το πρόβλημα' }), h('p.soft', null, 'Αν διαλέξεις κάποιο, ο μελετητής θα ασχοληθεί μαζί σου μέχρι να λυθεί.')),
     !problem && h('fieldset', null, h('legend', null, 'Θέλει έγκριση από τον μελετητή;'), h('div.opts', null, radio('approval', 'no', 'Όχι'), radio('approval', 'yes', 'Ναι')), h('p.soft', null, 'Με «Ναι» φαίνεται «Σταμάτησε η δουλειά» μέχρι να απαντήσει.')),
-    note && err(), h('button.main', { disabled: sending }, sending ? 'Αποστολή…' : 'Αποστολή στον μελετητή')));
+    note && err(), h('button.main', { disabled: sending }, d.edit ? sending ? 'Αποθήκευση…' : 'Αποθήκευση αλλαγών' : sending ? 'Αποστολή…' : 'Αποστολή στον μελετητή')));
 }
 
 // ---------- checklist and missing materials ----------
@@ -444,17 +461,38 @@ function openRequest(q) {
   Object.assign(plan, { name: q.name, request: q.id, open: true, rows: [...typed, ...asked.filter(x => !has(x.code))] });
   render('pr-name'); document.getElementById('pr-name')?.scrollIntoView({ block: 'center' });
 }
+// engineers read the latest report of a request; a technician corrects each of his own until it is answered
+function requestReports(q, eng) {
+  const list = reports.filter(x => q.reports.includes(x.number)).sort((a, b) => a.number - b.number);
+  return (eng ? list.slice(-1) : list).map(r => {
+    const edit = !eng && r.by.id === me.id && ['info', 'pending'].includes(r.status);
+    return h('button', { onclick: () => edit ? openFix(r.number) : go('r-' + r.number) }, (edit ? 'Επεξεργασία' : 'Αναφορά') + (!eng && list.length > 1 ? ' #' + r.number : ''));
+  });
+}
 function requestCards(eng) {
   return requests.length > 0 && h('div.card', null, h('h2', null, `${eng ? 'Αιτήματα για νέο έργο' : 'Τα αιτήματά μου για νέο έργο'} (${requests.length})`), h('ul.lines.asks', null, requests.map(q => h('li.pline', null,
     h('span', null, h('b', null, q.name), h('small.soft', null, eng ? `Πίνακας: ${q.panels.join(', ')}` : 'Περιμένει να το ανοίξει μελετητής'), h('small.soft', null, (eng ? 'Από ' + q.from.map(crewName).join(', ') + ', ' : '') + time(q.at))),
-    h('div.bar', null, eng && h('button.main', { onclick: () => openRequest(q) }, 'Άνοιγμα έργου'), q.reports.filter(n => reports.some(x => x.number === n)).slice(-1).map(n => h('button', { onclick: () => go('r-' + n) }, 'Αναφορά')), remove('requests/' + q.id, 'αίτημα ' + q.name))))));
+    h('div.bar', null, eng && h('button.main', { onclick: () => openRequest(q) }, 'Αποδοχή'), requestReports(q, eng), remove('requests/' + q.id, 'αίτημα ' + q.name))))));
 }
-const folded = new Set(); // projects whose panels were closed by hand; they all start open when coming to the projects
+// projects whose panels were opened by hand; they all start closed. Kept on the device for each user until signing out
+const unfolded = new Set(), openKey = id => 'panel-open-' + id;
+let unfoldedOf = '';
+function openWorks() {
+  if (unfoldedOf !== me.id) {
+    unfoldedOf = me.id; unfolded.clear();
+    try { for (const x of JSON.parse(localStorage.getItem(openKey(me.id)) || '[]')) unfolded.add(x); } catch {}
+  }
+  return unfolded;
+}
+function turnWork(id) {
+  const all = openWorks(); if (!all.delete(id)) all.add(id);
+  try { localStorage.setItem(openKey(me.id), JSON.stringify([...all])); } catch {}
+}
 function workRow(p, row) {
   if (p.panels.length < 2) return h('li', null, row);
-  const open = !folded.has(p.id), id = 'wp-' + p.id;
+  const open = openWorks().has(p.id), id = 'wp-' + p.id;
   return h('li.work', null, row,
-    h('button.plain.tog', { type: 'button', id, 'aria-expanded': String(open), 'aria-label': 'Πίνακες: ' + p.name, onclick: () => { folded[open ? 'add' : 'delete'](p.id); render(id); } }),
+    h('button.plain.tog', { type: 'button', id, 'aria-expanded': String(open), 'aria-label': 'Πίνακες: ' + p.name, onclick: () => { turnWork(p.id); render(id); } }),
     open && h('ul.lines', null, p.panels.map(x => { const d = p.details?.find(y => y.code === x), more = [d?.title, d?.order].filter(Boolean).join(' / '); return h('li.pline', null, h('span', null, x, more && h('small.soft', null, more))); })));
 }
 // what technicians and quality control read about a project, right in the list; only engineers open it, to change it
@@ -661,17 +699,62 @@ function peopleView() {
 
 // ---------- chat: engineers with everyone, technicians and quality control only with engineers ----------
 let chats = [], conv = null, typed = {}; // conv: the open conversation; typed: unsent text and photos per conversation
-const inChat = () => location.hash.startsWith('#c-') && me && !me.choose;
+let mini = null, miniAt = ''; // the small chat window beside the round button, and the conversation open in it (empty: the list)
+const inChat = () => (location.hash.startsWith('#c-') || (mini && miniAt)) && me && !me.choose;
+function miniIcon(d) {
+  const icon = h('span.bin', { 'aria-hidden': 'true' });
+  icon.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
+  return icon;
+}
+function drawMini() {
+  const c = miniAt && chats.find(x => x.id === miniAt), top = mini.querySelector('.minilist')?.scrollTop || 0, focused = mini.contains(document.activeElement) && document.activeElement.dataset.chat;
+  if (!c) miniAt = '';
+  const tool = (label, d, onclick) => h('button', { type: 'button', 'aria-label': label, title: label, onclick }, miniIcon(d));
+  mini.replaceChildren(h('div.minibar', null, c && tool('Πίσω στις συνομιλίες', 'M15 5l-7 7 7 7', () => { openMini(''); refresh(); }), h('b', null, c ? crewName(c) : 'Συνομιλίες'),
+    tool('Άνοιγμα στην καρτέλα Συνομιλίες', 'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7', () => go(miniAt ? 'c-' + miniAt : 'chat')), tool('Κλείσιμο', 'M6 6l12 12M18 6L6 18', () => closeMini(true))),
+    c ? chatView(c, true) : chatsView(true));
+  if (!c) { mini.querySelector('.minilist').scrollTop = top; if (focused) [...mini.querySelectorAll('[data-chat]')].find(x => x.dataset.chat === focused)?.focus(); }
+}
+function openMini(id) {
+  miniAt = id; conv = null;
+  if (!mini) {
+    mini = h('section.mini', { role: 'dialog', 'aria-label': 'Συνομιλίες', tabindex: '-1', onkeydown: e => { if (e.key === 'Escape') closeMini(true); } });
+    document.body.append(mini); // outside the app's own element, so that redrawing a screen never touches what is being typed
+  }
+  drawMini(); syncBubble();
+  if (miniAt && matchMedia('(pointer:fine)').matches) document.getElementById('say')?.focus(); else mini.focus();
+}
+function closeMini(focus) {
+  if (!mini) return;
+  mini.remove(); mini = conv = null; miniAt = ''; syncBubble();
+  if (focus) document.querySelector('.bubble')?.focus();
+}
+function syncBubble() {
+  const old = document.querySelector('.bubble'), now = me && bubble();
+  if (!old || !now || ['aria-label', 'aria-expanded'].every(k => old.getAttribute(k) === now.getAttribute(k))) return;
+  const focused = document.activeElement === old; old.replaceWith(now); if (focused) now.focus();
+}
 function bubble() {
   const n = chats.reduce((sum, c) => sum + c.unread, 0);
-  return h('button.bubble', { 'aria-label': 'Συνομιλίες' + (n ? `, ${n} αδιάβαστα` : ''), onclick: () => go('chat') }, h('span.balloon', { 'aria-hidden': 'true' }), n > 0 && h('span.count', { 'aria-hidden': 'true' }, n > 99 ? '99+' : n));
+  return h('button.bubble', { 'aria-label': 'Συνομιλίες' + (n ? `, ${n} αδιάβαστα` : ''), 'aria-expanded': String(!!mini), onclick: () => { if (mini) closeMini(); else { openMini(''); refresh(); } } }, h('span.balloon', { 'aria-hidden': 'true' }), n > 0 && h('span.count', { 'aria-hidden': 'true' }, n > 99 ? '99+' : n));
 }
-function chatsView() {
-  const row = c => h('li', null, h('button.row', { onclick: () => go('c-' + c.id) }, c.id !== 'all' && face(c), h('span.grow', null, h('b', null, c.unread > 0 ? crewName(c) : c.name),
+// the same count on the tab, which is also kept current while a conversation is open or something is being typed
+function chatTab() {
+  const n = chats.reduce((sum, c) => sum + c.unread, 0), route = location.hash.slice(1);
+  return h('button', { id: 'tab-chat', 'aria-current': (route === 'chat' || route.startsWith('c-')) && 'page', onclick: () => go('chat') }, 'Συνομιλίες' + (n ? ` (${n})` : ''));
+}
+function showUnread() {
+  syncBubble(); if (mini && !miniAt) drawMini();
+  const old = document.getElementById('tab-chat'), now = chatTab(), count = el => /\((\d+)\)$/.exec(el.textContent)?.[1];
+  if (!old || count(old) === count(now)) return;
+  const focused = document.activeElement === old; old.replaceWith(now); if (focused) now.focus();
+}
+function chatsView(small) { // small: inside the small window
+  const row = c => h('li', null, h('button.row', { 'data-chat': c.id, onclick: () => small ? openMini(c.id) : go('c-' + c.id) }, c.id !== 'all' && face(c), h('span.grow', null, h('b', null, c.unread > 0 ? crewName(c) : c.name),
     h('span.clip', null, c.last ? (c.last.by.id === me.id ? 'Εσύ: ' : c.id === 'all' ? c.last.by.name + ': ' : '') + c.last.text : 'Κανένα μήνυμα ακόμα'), c.last && h('small.soft', null, time(c.last.at))), c.unread > 0 && h('span.count', null, c.unread > 99 ? '99+' : c.unread)));
   const eng = me.role === 'engineer', pick = f => chats.filter(c => c.id !== 'all' && f(c)).sort((a, b) => (b.last?.at || 0) - (a.last?.at || 0) || a.name.localeCompare(b.name, 'el'));
   const unread = pick(c => c.unread > 0), read = role => pick(c => !c.unread && c.role === role); // unread ones on top, whoever wrote them
-  return h('section.narrow', null, h('div', null, back()), h('h1', null, 'Συνομιλίες'), note && err(),
+  return h(small ? 'div.minilist' : 'section.narrow', null, !small && h('h1', null, 'Συνομιλίες'), !small && note && err(),
     eng ? h('ul.list', null, chats.filter(c => c.id === 'all').map(row)) : h('p.soft', null, 'Διάλεξε σε ποιον μελετητή θέλεις να γράψεις.'),
     [['Νέα μηνύματα', unread], ['Μελετητές', read('engineer')], ['Τεχνικοί', read('technician')], ['Μηχανικοί Ελέγχου Ποιότητας', read('quality')]].flatMap(([title, list]) => list.length > 0 && [h('h2', null, title), h('ul.list', null, list.map(row))]));
 }
@@ -679,7 +762,7 @@ const message = m => h('li' + (m.by.id === me.id ? '.mine' : ''), null, conv.id 
   const src = `api/chat/${conv.id}/${m.n}/${i + 1}`, alt = `Φωτογραφία ${i + 1}, ${m.by.name}`;
   return h('button', { type: 'button', 'aria-label': 'Άνοιγμα: ' + alt, onclick: () => showPhoto(src, alt) }, h('img', { src, alt: '', loading: 'lazy' }));
 })), m.text && h('span', null, m.text), h('small', null, time(m.at)));
-function chatView(c) {
+function chatView(c, small) {
   if (conv?.id !== c.id) conv = { id: c.id, list: [], loaded: false };
   const mine = conv, draftOf = typed[c.id] ||= { id: newId(), text: '', photos: [] };
   const box = h('textarea', { id: 'say', rows: 1, maxlength: 2000, 'aria-label': 'Μήνυμα', placeholder: 'Μήνυμα', value: draftOf.text, oninput: e => { draftOf.text = e.target.value; },
@@ -700,7 +783,7 @@ function chatView(c) {
   const cam = h('input', { id: 'say-cam', type: 'file', accept: 'image/*', capture: 'environment', hidden: true, onchange: add }), pick = h('input', { id: 'say-pick', type: 'file', accept: 'image/*', multiple: true, hidden: true, onchange: add });
   const ways = h('div.ways', { hidden: true }, h('button', { type: 'button', onclick: () => cam.click() }, 'Βγάλε φωτογραφία'), h('button', { type: 'button', onclick: () => pick.click() }, 'Από τη Συλλογή'));
   setTimeout(pull);
-  return h('section.narrow.talk', null, h('div', null, h('button.plain', { onclick: () => go('chat') }, '‹ Συνομιλίες')), h('h1', null, crewName(c)),
+  return h(small ? 'div.minitalk' : 'section.narrow.talk', null, !small && h('div', null, h('button.plain.goback', { onclick: () => go('chat') }, '‹ Συνομιλίες')), !small && h('h1', null, crewName(c)),
     h('ul.msgs', { id: 'msgs', 'aria-live': 'polite' }, mine.list.map(message)),
     h('form.say', { onsubmit: async e => {
       e.preventDefault(); const btn = document.getElementById('say-send');
@@ -722,13 +805,13 @@ function pull(own) { // fetches only what is new and adds it, so the text being 
     if (!c || !inChat() || document.hidden) return;
     const fresh = await api(`chat/${c.id}?after=${c.list.at(-1)?.n || 0}`);
     const first = !c.loaded; c.loaded = true; c.list.push(...fresh);
-    const info = chats.find(x => x.id === c.id); if (info) info.unread = 0;
+    const info = chats.find(x => x.id === c.id); if (info) info.unread = 0; showUnread();
     const ul = document.getElementById('msgs');
     if (c !== conv || !ul) return;
-    const end = document.documentElement, low = end.scrollHeight - scrollY - innerHeight < 160;
+    const end = ul, low = end.scrollHeight - end.scrollTop - end.clientHeight < 160; // only the messages scroll, never the page
     if (first && !c.list.length) ul.replaceChildren(h('li.none', null, 'Κανένα μήνυμα ακόμα'));
     else if (fresh.length) { ul.querySelector('.none')?.remove(); ul.append(...fresh.map(message)); }
-    if (first || (fresh.length && (low || own === true))) scrollTo(0, end.scrollHeight);
+    if (first || (fresh.length && (low || own === true))) end.scrollTop = end.scrollHeight;
   }).catch(() => {});
 }
 setInterval(() => { if (inChat() && conv) pull(); }, 3000);
@@ -788,12 +871,13 @@ function profileView() {
 // The copyright line: the last thing on every page, it does not follow the scrolling.
 const legal = () => h('footer', null, '© 2026 Panagiotis Samaras, Power Distribution Department. All rights reserved.');
 // signing out leaves nothing half-done behind: no unsent report, task, material, project or message, and no open lists or searches
-async function forgetAll() {
-  clearTimeout(saving); draft = null; task = newTask(); material = newMaterial(); plan = null; editing = { id: '' }; moving = {}; typed = {}; conv = null;
+async function forgetAll(id) {
+  unfoldedOf = ''; try { localStorage.removeItem(openKey(id)); } catch {}
+  clearTimeout(saving); draft = fixing = null; task = newTask(); material = newMaterial(); plan = null; editing = { id: '' }; moving = {}; typed = {}; conv = null;
   for (const k in replies) delete replies[k];
   for (const k in answers) delete answers[k];
   phone = null; phoneSaved = false; pass = newPass(); own = newOwn(); note = welcome = query = ''; filter = 'main'; freshCode = confirmDelete = null;
-  allProjects = showDone = false; group = ''; for (const x of [turned, swapping, folded]) x.clear();
+  allProjects = showDone = false; group = ''; for (const x of [turned, swapping, unfolded]) x.clear();
   reports = []; tasks = []; materials = []; projects = []; requests = []; leads = []; techs = []; people = []; chats = [];
   try { const s = await store('readwrite'); await new Promise(ok => { const q = s.delete('draft'); q.onsuccess = q.onerror = ok; }); } catch {} // the report kept on the phone, with its photos
 }
@@ -801,16 +885,18 @@ let lastRoute;
 function render(focusId) {
   const route = location.hash.slice(1), caret = focusId && document.getElementById(focusId)?.selectionStart;
   document.body.dataset.view = !me || me.choose ? 'login' : /^(projects|people|p-)/.test(route) ? 'projects' : ['tasks', 'materials'].includes(route) ? route : 'reports'; // the photo behind the page
+  if (!me || me.choose || /^(chat$|c-)/.test(route)) closeMini(); // the full page takes over from the small window
   if (!me) { app.replaceChildren(loginView(), legal()); return; }
   if (me.choose) { app.replaceChildren(chooseView(), legal()); return; }
   const eng = me.role === 'engineer', num = /^r-(\d+)$/.exec(route)?.[1], r = num && reports.find(x => x.number === +num);
   const project = route.startsWith('p-') && projects.find(p => p.id === route.slice(2) && !p.deleted);
   const talk = route.startsWith('c-') && chats.find(c => c.id === route.slice(2));
-  if (!talk) conv = null;
+  if (!talk && !miniAt) conv = null;
   let body;
   if (talk) body = h('main.chat', null, chatView(talk));
   else if (route === 'chat' || route.startsWith('c-')) body = h('main', null, chatsView());
   else if (route === 'new' && draft) body = h('main', null, formView());
+  else if (route === 'edit' && fixing) body = h('main', null, formView(fixing));
   else if (route === 'tasks') body = h('main', null, tasksView());
   else if (route === 'materials') body = h('main', null, materialsView());
   else if (project) body = h('main', null, projectView(project));
@@ -820,15 +906,16 @@ function render(focusId) {
   else if (r) body = h('main.split', null, listView(r.number), detailView(r));
   else body = h('main', null, listView());
   const tab = (to, text, n) => h('button', { 'aria-current': (to ? route === to || (to === 'projects' && route.startsWith('p-')) : !/^(tasks|materials|people|profile|projects|chat|p-.*|c-.*)$/.test(route)) && 'page', onclick: () => go(to) }, text + (n ? ` (${n})` : ''));
-  const nav = h('nav', { 'aria-label': 'Ενότητες' }, tab('', 'Αναφορές'), tab('tasks', 'Εργασίες', tasks.filter(t => !t.done).length), tab('materials', 'Υλικά', materials.filter(waits).length), tab('projects', 'Έργα', me.role === 'engineer' && requests.length)); // the last header button, sign out, is red: .out
+  const nav = h('nav', { 'aria-label': 'Ενότητες' }, tab('', 'Αναφορές', reports.filter(r => r.status === 'pending').length), tab('tasks', 'Εργασίες', tasks.filter(t => !t.done).length), tab('materials', 'Υλικά', materials.filter(waits).length), tab('projects', 'Έργα', me.role === 'engineer' && requests.length), chatTab()); // the last header button, sign out, is red: .out
   app.replaceChildren(h('header', null, h('b', null, h('img', { src: 'app-192.png', alt: '', width: 48, height: 48 }), 'SABO Panel Reports System'), h('button', { onclick: () => go('people') }, 'Άτομα'),
     h('button', { onclick: () => go('profile') }, 'Προφίλ'),
-    h('button.out', { onclick: async () => { try { const out = await api('logout', {}); keepCred(out?.kept); me = null; await forgetAll(); auth = 'login'; history.replaceState(null, '', location.pathname); } catch (e) { note = e.message; } render(); } }, 'Έξοδος')), nav, body, legal(), ...(!talk && route !== 'chat' ? [bubble()] : []));
-  if (route !== lastRoute || talk) { scrollTo(0, talk ? document.documentElement.scrollHeight : 0); lastRoute = route; }
+    h('button.out', { onclick: async () => { try { const out = await api('logout', {}); const id = me.id; keepCred(out?.kept); me = null; await forgetAll(id); auth = 'login'; history.replaceState(null, '', location.pathname); } catch (e) { note = e.message; } render(); } }, 'Έξοδος')), nav, body, legal(), ...(!talk && route !== 'chat' ? [bubble()] : []));
+  if (route !== lastRoute) { scrollTo(0, 0); lastRoute = route; }
+  if (talk) { const ul = document.getElementById('msgs'); ul.scrollTop = ul.scrollHeight; } // the newest message, while the top bar stays where it is
   if (focusId) { const el = document.getElementById(focusId); el?.focus(); if (caret != null && el?.type !== 'radio') try { el.setSelectionRange(caret, caret); } catch {} }
 }
 document.addEventListener('touchstart', () => {}, { passive: true }); // lets iPhones show a button being pressed
-addEventListener('hashchange', () => { if (!/^#(projects|p-)/.test(location.hash)) folded.clear(); note = ''; confirmDelete = null; showDone = false; phone = null; phoneSaved = false; pass = newPass(); own = newOwn(); if (location.hash !== '#people') freshCode = null; else if (me) loadPeople(); if (me && location.hash !== '#new') refresh(); render(); });
+addEventListener('hashchange', () => { note = ''; confirmDelete = null; showDone = false; phone = null; phoneSaved = false; pass = newPass(); own = newOwn(); if (location.hash !== '#people') freshCode = null; else if (me) loadPeople(); if (me && location.hash !== '#new') refresh(); render(); });
 
 async function refresh() {
   if (!me || me.choose || document.hidden) return;
@@ -837,10 +924,10 @@ async function refresh() {
     if (!busy) await loadLists();
     reports = await api('reports');
     if (JSON.stringify([reports, tasks, materials, projects, leads, chats, requests]) === was) return;
-    if (inChat() && conv) return; // an open conversation updates itself
-    document.querySelector('.bubble')?.replaceWith(bubble());
+    showUnread();
+    if (location.hash.startsWith('#c-') && conv) return; // an open conversation updates itself
     if (/^#(tasks|materials|projects|p-)/.test(location.hash) && document.activeElement?.matches('input:not([type=checkbox]),textarea,select')) return; // not while typing
-    const typing = document.getElementById('comment')?.value || document.getElementById('assign-to')?.value || ['new', 'people', 'profile'].includes(location.hash.slice(1));
+    const typing = document.getElementById('comment')?.value || document.getElementById('assign-to')?.value || ['new', 'edit', 'people', 'profile'].includes(location.hash.slice(1));
     if (!typing) render(document.activeElement?.id === 'q' ? 'q' : undefined);
   } catch {}
 }

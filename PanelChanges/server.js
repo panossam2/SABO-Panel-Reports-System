@@ -154,6 +154,17 @@ function askProject(user, r) {
   try { saveRequests(q ? requests.map(x => x === q ? next : x) : [next, ...requests]); return !q; }
   catch (e) { console.error('Request for a project not saved: ' + e.message); return false; } // the report itself is saved
 }
+// a corrected report leaves the request it was sent with; the rest of the request stays
+function leaveRequest(r) {
+  if (!requests.some(q => q.reports.includes(r.number))) return;
+  const next = requests.flatMap(q => {
+    if (!q.reports.includes(r.number)) return [q];
+    const left = q.reports.filter(n => n !== r.number).map(n => reports.get(n)).filter(Boolean), seen = new Set();
+    const from = q.from.filter(y => y.id !== r.by.id || left.some(x => x.by.id === y.id));
+    return left.length && from.length ? [{ ...q, from, reports: left.map(x => x.number), panels: left.map(x => x.panel).filter(x => !seen.has(nameKey(x)) && seen.add(nameKey(x))) }] : [];
+  });
+  try { saveRequests(next); } catch (e) { console.error('Request for a project not changed: ' + e.message); } // the report itself is saved
+}
 // the project was opened: the reports sent for it move into it, and those who asked are told
 function answerRequests(p, id, by) {
   const mine = requests.filter(x => x.id === id || nameKey(x.name) === nameKey(p.name));
@@ -175,7 +186,7 @@ const MATERIAL = { open: 'Λείπει', replace: 'Αντικατάσταση', 
 
 const KIND = { change: 'Αλλαγή', problem: 'Πρόβλημα', request: 'Αίτημα' };
 const SUB = {
-  change: { device: 'Αλλαγή Υλικού', wiring: 'Αλλαγή Καλωδίωσης', layout: 'Αλλαγή Διάταξης', other: 'Άλλη Αλλαγή' },
+  change: { device: 'Αλλαγή Υλικού', wiring: 'Αλλαγή Καλωδίωσης', layout: 'Αλλαγή Διάταξης Πίνακα', other: 'Άλλη Αλλαγή' },
   request: { material: 'Παραγγελία Υλικού', labels: 'Ταμπελάκια', ask: 'Άλλο Αίτημα' } };
 const kindName = r => SUB[r.kind]?.[r.sub] || KIND[r.kind] || SUB.change[r.kind]; // early reports have the kind of change itself as their category
 const whatName = r => r.kind === 'problem' ? 'Περιγραφή' : r.kind !== 'request' ? 'Αλλαγή' : r.sub === 'material' ? 'Υλικό' : 'Αίτημα';
@@ -194,6 +205,19 @@ function saveReport(r) {
     row('Φωτογραφίες', String(r.photos)), row('Διαγράφηκε από', r.deleted && r.deleted.name + ', ' + when(r.deleted.at)), '', ...r.history.map(h => when(h.at) + '  ' + h.name + ': ' + (h.status ? (h.status === 'pending' ? (asksApproval(r) ? 'Άνοιξε ξανά' : 'Δεν λύθηκε, άνοιξε ξανά') : STATUS[h.status]) + (h.comment ? ' (' + h.comment + ')' : '') : h.comment))];
   try { save(path.join(DATA, dir, 'anafora.txt'), '\uFEFF' + text.filter(x => x !== null).join('\r\n')); }
   catch (e) { console.error('Text copy not saved: ' + e.message); } // report.json is the record
+}
+
+// what was typed in the form, for a new report and for a corrected one
+function goodReport(b, engineer) {
+  const r = { kind: str(b.kind, 20), sub: str(b.sub, 20), ...place(b, true), tag: str(b.tag, 80), was: str(b.was, 500),
+    now: str(b.now, 2000), why: str(b.why, 1000), reason: str(b.reason, 100), stage: str(b.stage, 20) };
+  if (Object.hasOwn(SUB.change, r.kind)) { r.sub = r.kind; r.kind = 'change'; } // a phone that has not updated yet
+  if (!Object.hasOwn(KIND, r.kind) || (r.stage && !Object.hasOwn(STAGE, r.stage)) || (r.sub && !Object.hasOwn(SUB[r.kind] || {}, r.sub))) throw new Stop(400, 'Λάθος δεδομένα');
+  if (r.sub === 'labels' && !r.now) r.now = SUB.request.labels; // the details are optional
+  if (!r.panel || !r.now) throw new Stop(400, 'Συμπλήρωσε πίνακα και περιγραφή');
+  const known = !engineer && !r.projectId && r.project && projects.find(x => !x.done && nameKey(x.name) === nameKey(r.project)); // typed, but it does run
+  if (known) Object.assign(r, { projectId: known.id, project: known.name });
+  return r;
 }
 
 function trashReport(r, name) {
@@ -516,14 +540,7 @@ async function api(req, res, url) {
       // a retry after a lost connection must not make a second report
       const same = () => [...reports.values()].find(r => r.clientId === clientId && r.by.id === user.id);
       if (same()) return pub(same());
-      const r = { kind: str(b.kind, 20), sub: str(b.sub, 20), ...place(b, true), tag: str(b.tag, 80), was: str(b.was, 500),
-        now: str(b.now, 2000), why: str(b.why, 1000), reason: str(b.reason, 100), stage: str(b.stage, 20) };
-      if (Object.hasOwn(SUB.change, r.kind)) { r.sub = r.kind; r.kind = 'change'; } // a phone that has not updated yet
-      if (!Object.hasOwn(KIND, r.kind) || (r.stage && !Object.hasOwn(STAGE, r.stage)) || (r.sub && !Object.hasOwn(SUB[r.kind] || {}, r.sub))) throw new Stop(400, 'Λάθος δεδομένα');
-      if (r.sub === 'labels' && !r.now) r.now = SUB.request.labels; // the details are optional
-      if (!r.panel || !r.now) throw new Stop(400, 'Συμπλήρωσε πίνακα και περιγραφή');
-      const known = !engineer && !r.projectId && r.project && projects.find(x => !x.done && nameKey(x.name) === nameKey(r.project)); // typed, but it does run
-      if (known) Object.assign(r, { projectId: known.id, project: known.name });
+      const r = goodReport(b, engineer);
       const photos = jpegs(b.photos);
       const number = ++lastNumber;
       savePrivate('last-number.json', { n: number });
@@ -548,7 +565,7 @@ async function api(req, res, url) {
     return { ok: true };
   }
   if (p[0] === 'reports' && p[1] && POST) {
-    const b = await readBody(req, 10000), r = reports.get(Number(p[1])); // read after the wait, so two messages at once are both kept
+    const b = await readBody(req, p[2] === 'edit' ? 30e6 : 10000), r = reports.get(Number(p[1])); // read after the wait, so two messages at once are both kept
     if (!r) throw new Stop(404, 'Δεν βρέθηκε');
     const comment = str(b.comment, 1000);
     if (p[2] === 'assign') { // hand an open problem to another engineer; the project's engineers stay the same
@@ -563,6 +580,23 @@ async function api(req, res, url) {
       return pub(next);
     }
     const own = r.by.id === user.id;
+    if (p[2] === 'edit') { // the technician corrects his report until it is answered; it stays in the folder it was first saved in
+      if (!own) throw new Stop(403, 'Δεν είναι δική σου αναφορά');
+      if (!['info', 'pending'].includes(r.status)) throw new Stop(409, 'Η αναφορά έχει ήδη απαντηθεί');
+      const { projectId, ...rest } = r, n = goodReport(b, engineer), photos = jpegs(b.photos), at = Date.now();
+      const next = { ...rest, ...n, tag: r.tag, was: r.was, photos: photos.length, edited: at, status: needsHelp(n) ? 'pending' : 'info', history: [...r.history, { comment: 'Διόρθωσε την αναφορά.', name: user.name, at }] };
+      photos.forEach((x, i) => save(path.join(DATA, r.dir, `photo-${i + 1}.jpg`), x));
+      saveReport(next); reports.set(r.number, next);
+      for (let i = photos.length + 1; i <= r.photos; i++) try { fs.rmSync(path.join(DATA, r.dir, `photo-${i}.jpg`), { force: true }); } catch (e) { console.error('Photo not removed: ' + e.message); }
+      present(user, next.projectId);
+      let asks = false;
+      if (next.projectId || nameKey(next.project) !== nameKey(r.project) || nameKey(next.panel) !== nameKey(r.panel)) { // otherwise its request is still right
+        leaveRequest(r); asks = !engineer && !next.projectId && next.project && askProject(user, next);
+      }
+      const handles = engineers().includes(r.assigned?.id) ? [r.assigned.id] : responsible(next.projectId);
+      notify(handles.filter(id => id !== user.id), { title: 'Διορθώθηκε: ' + panelName(next), body: user.name + ': ' + (asks ? 'Ζητάει να ανοίξει το έργο «' + next.project + '». ' : '') + (next.stage === 'stopped' ? 'Σταμάτησε η δουλειά. ' : '') + next.now.slice(0, 140), to: 'r-' + r.number, tag: 'r-' + r.number });
+      return pub(next);
+    }
     let status; // stays empty for a message
     if (p[2] === 'withdraw') {
       if (!own) throw new Stop(403, 'Δεν είναι δική σου αναφορά');
@@ -688,7 +722,7 @@ async function api(req, res, url) {
   if (p[0] === 'chat') { // one room for all engineers, and one for each pair of people; technicians and quality control write only to engineers, not to each other
     const others = users.filter(u => !u.pending && u.id !== user.id && (engineer || u.role === 'engineer'));
     const seen = key => chat.read[user.id]?.[key] || 0;
-    if (GET && !p[1]) return [...(engineer ? [{ id: 'all', name: 'Όλοι οι μελετητές' }] : []), ...others.map(u => ({ id: u.id, name: u.name, role: u.role, face: u.face || 0 }))].map(x => {
+    if (GET && !p[1]) return [...(engineer ? [{ id: 'all', name: 'Power Distribution Team' }] : []), ...others.map(u => ({ id: u.id, name: u.name, role: u.role, face: u.face || 0 }))].map(x => {
       const key = roomKey(user.id, x.id), list = chat.rooms[key] || [], last = list.at(-1);
       return { ...x, unread: list.filter(m => m.n > seen(key) && m.by.id !== user.id).length, last: last && { by: last.by, text: says(last).slice(0, 120), at: last.at } };
     });

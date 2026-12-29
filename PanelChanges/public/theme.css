@@ -78,11 +78,41 @@ header .out:not(:disabled):hover{background:#d92d25}header .out:not(:disabled):a
 @media(max-width:1340px){body:has(.fab) .bubble{bottom:calc(158px + env(safe-area-inset-bottom))}}body:has(.fab) main{padding-bottom:230px}
 /* the section tabs, the first one slightly bigger; on phones, two and two */
 nav{flex-wrap:wrap}
-nav button,nav button:first-child{font-size:25.6px;min-height:60px;padding:10px 18px;border-bottom-width:5px}nav button:first-child{font-size:29px}
-@media(max-width:520px){nav button,nav button:first-child{flex:1 1 40%;font-size:22.8px;min-height:54px;padding:8px 6px}nav button:first-child{font-size:26px}}
+nav button,nav button:first-child{font-size:22.5px;min-height:60px;padding:10px 18px;border-bottom-width:5px}nav button:first-child{font-size:29px}
+@media(max-width:520px){nav button,nav button:first-child{flex:1 1 40%;font-size:20px;min-height:54px;padding:8px 6px}nav button:first-child{font-size:26px}}
 /* people, profile and sign out, a bit bigger; under the title where they do not fit beside it */
 header button{font-size:20.5px;padding:10px 12px}
 @media(max-width:700px){header{flex-wrap:wrap;justify-content:flex-end}header b{flex:1 1 100%}}
 @media(max-width:480px){header button{font-size:18px;padding:8px 7px}}
-/* the title of the form for a new task, bigger on computers */
-@media(min-width:621px){body[data-view=tasks] .narrow>.panel>summary b{font-size:20.5px}}
+/* on computers: bigger titles on the forms for a new task and a missing material; back and edit in petrol */
+@media(min-width:621px){
+body:is([data-view=tasks],[data-view=materials]) .narrow>.panel>summary b{font-size:20.5px}
+.plain.goback,.fix{background:#00696f;color:#fff;border-color:transparent}.plain.goback{min-height:38px;padding:4px 10px;font-size:19px;text-shadow:none}.split .goback{font-size:20.5px}
+.plain.goback:not(:disabled):hover,.fix:not(:disabled):hover{background:#00545a;color:#fff;border-color:transparent;text-decoration:none}
+}
+/* a material's "arrived" button is as wide as "ordered": the longer word, unseen, sets its width */
+body[data-view=materials] .card>.bar>.good{display:inline-grid;align-content:center;justify-items:center}
+body[data-view=materials] .card>.bar>.good::after{content:"Παραγγέλθηκε";height:0;overflow:hidden;visibility:hidden}
+/* the small chat window beside the round button; on phones it sits over the button */
+.mini{--up:calc(36px + env(safe-area-inset-bottom));position:fixed;right:90px;bottom:var(--up);z-index:9990;width:360px;height:min(500px,calc(100dvh - var(--up) - 16px));display:flex;flex-direction:column;overflow:hidden;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 32px #0007}
+.mini:focus{outline:none}body:has(.fab) .mini{--up:calc(158px + env(safe-area-inset-bottom))}
+.minibar{flex:none;display:flex;align-items:center;gap:2px;min-height:52px;padding:4px 6px 4px 14px;background:var(--brand);color:var(--onbrand)}.minibar:has(b:not(:first-child)){padding-left:4px}
+.minibar b{flex:1;font-size:18px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.minibar button{flex:none;width:44px;min-height:44px;padding:0;display:grid;place-items:center;border:0;background:none;color:inherit}
+.minibar button:not(:disabled):hover{background:#ffffff24;box-shadow:none;transform:none}.minibar :focus-visible{outline-color:var(--accent);outline-offset:-3px}
+.minilist{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:12px;display:grid;gap:10px;align-content:start}
+.minilist h2{font-size:16px;margin-top:4px}.minilist .row{padding:10px;gap:10px}.minilist .row b{font-size:16px}.minilist .face{width:42px;height:42px;font-size:15px}
+.minitalk{flex:1;min-height:0;display:flex;flex-direction:column}
+.mini .msgs{min-height:0;overflow-y:auto;overscroll-behavior:contain;justify-content:flex-start;padding:12px}.mini .msgs li{flex:none}.mini .msgs li:first-child{margin-top:auto}
+.mini .msgs .none{color:var(--soft);text-shadow:none}.mini .msgs .photos{width:200px;max-width:100%}
+.mini .say{position:static;flex:none;padding:8px;background:var(--card);border-top:1px solid var(--line)}.mini .sayrow{gap:6px}.mini .sayrow textarea{max-height:110px}.mini .sayrow .main{padding-inline:10px}.mini .say .photos{max-height:180px;overflow-y:auto}
+@media(max-width:620px){.mini,body:has(.fab) .mini{--up:calc(8px + env(safe-area-inset-bottom));right:8px;width:min(360px,calc(100vw - 16px))}}
+/* an open conversation fills the screen and only its messages scroll, so the top bar stays in place */
+#app:has(>main.chat){height:max(100dvh,640px)}#app:has(>main.chat)>:is(header,nav,footer){flex:none}
+#app>main.chat{display:flex;flex-direction:column;min-height:0}
+main.chat .talk{flex:1;min-height:0}main.chat .talk>*{flex:none}
+main.chat .talk>.msgs{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;justify-content:flex-start;padding-right:6px}
+main.chat .msgs li{flex:none}main.chat .msgs li:first-child{margin-top:auto}main.chat .say{position:static}
+@media(max-width:620px){#app>main.chat{padding-top:10px}main.chat .talk{gap:10px}}
+/* in a project's facts, the number of panels stands beside the technicians */
+.facts dl{grid-template-columns:fit-content(68%) minmax(0,1fr);column-gap:28px}.facts dl>div:not(:nth-last-child(-n+2)){grid-column:1/-1}

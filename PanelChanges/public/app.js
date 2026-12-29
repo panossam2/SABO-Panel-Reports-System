@@ -396,7 +396,7 @@ let tasks = [], materials = [], showDone = false, busy = false, confirmDelete = 
 const newTask = () => ({ id: newId(), panel: '', text: '', team: [] }), newMaterial = () => ({ id: newId(), name: '', qty: '', panel: '' });
 let task = newTask(), material = newMaterial();
 const answers = {}; // replacement being typed, per material
-async function loadLists() { const eng = me.role === 'engineer'; [tasks, materials, projects, techs, leads, chats, requests] = await Promise.all([api('tasks'), api('materials'), api('projects'), api('technicians'), eng ? api('leads') : [], api('chat'), api('requests')]); const list = await api('reasons').catch(() => null); if (list) REASONS = [...list, 'Άλλο']; feedbacks = me?.admin ? await api('feedback').catch(() => feedbacks) : []; }
+async function loadLists() { const eng = me.role === 'engineer'; [tasks, materials, projects, techs, leads, chats, requests] = await Promise.all([api('tasks'), api('materials'), api('projects'), api('technicians'), eng ? api('leads') : [], api('chat'), api('requests')]); const list = await api('reasons').catch(() => null); if (list) REASONS = [...list, 'Άλλο']; feedbacks = me?.admin ? await api('feedback').catch(() => feedbacks) : []; if (eng) people = await api('users').catch(() => people); }
 let queue = Promise.resolve(), waiting = 0; // quick taps are sent one after the other, none is dropped
 function change(path, body, method, after) {
   busy = true; waiting++; note = '';
@@ -815,6 +815,14 @@ function materialsView() {
 }
 
 let people = [];
+// the header button, for engineers with how many wait for approval; kept current also while the page itself is not drawn again
+const waitingPeople = () => me?.role === 'engineer' ? people.filter(u => u.pending).length : 0;
+const peopleButton = () => h('button', { id: 'to-people', onclick: () => go('people') }, 'Άτομα' + (waitingPeople() ? ` (${waitingPeople()})` : ''));
+function showWaiting() {
+  const old = document.getElementById('to-people'), now = peopleButton(), count = el => /\((\d+)\)$/.exec(el.textContent)?.[1];
+  if (!old || count(old) === count(now)) return;
+  const focused = document.activeElement === old; old.replaceWith(now); if (focused) now.focus();
+}
 async function loadPeople() { try { people = await api(me.role === 'engineer' ? 'users' : 'colleagues'); } catch (e) { note = e.message; } if (location.hash === '#people') render(); }
 let group = ''; // the role chosen at the top of "Atoma", empty = everyone
 const inGroup = u => !group || u.role === group;
@@ -1099,15 +1107,30 @@ async function setFace(file) {
 function faceCard() {
   const add = e => { const f = e.target.files[0]; if (f) setFace(f); };
   const cam = h('input', { id: 'face-cam', type: 'file', accept: 'image/*', capture: 'user', hidden: true, onchange: add }), pick = h('input', { id: 'face-pick', type: 'file', accept: 'image/*', hidden: true, onchange: add });
-  return h('div.card', null, h('div.who', null, face(me, true), h('div', null, h('h2', null, 'Φωτογραφία προφίλ'))), cam, pick,
+  return h('div.card', null, h('div.who', null, h('span.facebox', null, face(me, true), me.face ? h('button.x', { type: 'button', title: 'Αφαίρεση φωτογραφίας', 'aria-label': 'Αφαίρεση φωτογραφίας προφίλ', disabled: faceBusy, onclick: () => setFace(null) }, '×') : null), h('div', null, h('h2', null, 'Φωτογραφία προφίλ'))), cam, pick,
     h('div.bar', null, h('button', { type: 'button', disabled: faceBusy, onclick: () => cam.click() }, 'Βγάλε φωτογραφία'), h('button', { type: 'button', disabled: faceBusy, onclick: () => pick.click() }, 'Από τη Συλλογή'),
       me.face ? h('button.bad', { type: 'button', disabled: faceBusy, onclick: () => setFace(null) }, 'Αφαίρεση') : null),
     faceBusy && h('p.soft', { role: 'status' }, 'Αποθήκευση...'));
 }
+let naming = null, nameSaved = false; // naming: the name being changed, null while it is only shown
+function nameCard() {
+  const role = h('div', null, h('dt', null, 'Ρόλος'), h('dd', null, ROLES[me.role]));
+  if (!naming) return h('div.card', null, h('dl', null, h('div', null, h('dt', null, 'Ονοματεπώνυμο'), h('dd.withpen', null, h('span', null, me.name),
+    h('button.pen', { type: 'button', id: 'name-pen', title: 'Αλλαγή ονοματεπώνυμου', 'aria-label': 'Αλλαγή ονοματεπώνυμου', onclick: () => { naming = { text: me.name, error: '' }; nameSaved = false; render('own-name'); } }, penIcon()))), role),
+    nameSaved && h('p', { role: 'status' }, 'Το ονοματεπώνυμο άλλαξε.'));
+  return h('div.card', null, h('form', { onsubmit: submit(async () => {
+    naming.error = '';
+    try { me.name = (await api('profile/name', { name: naming.text })).name; } catch (x) { naming.error = x.message; return; }
+    naming = null; nameSaved = true; keepName(me.name);
+    try { await loadLists(); reports = await api('reports'); } catch {} // the new name everywhere at once
+  }) }, h('label.f', { for: 'own-name' }, 'Ονοματεπώνυμο', h('input', { id: 'own-name', autocomplete: 'name', autocapitalize: 'words', spellcheck: 'false', required: true, maxlength: 60, value: naming.text, oninput: e => { naming.text = e.target.value; } })),
+    h('p.soft', null, 'Με αυτό συνδέεσαι. Την επόμενη φορά γράψε το νέο.'), naming.error && h('p.err', { role: 'alert' }, naming.error),
+    h('div.bar', null, h('button.main', null, 'Αποθήκευση'), h('button', { type: 'button', onclick: () => { naming = null; render('name-pen'); } }, 'Άκυρο'))), h('dl', null, role));
+}
 let phone = null, phoneSaved = false; // phone: the number being typed, null when untouched
 function profileView() {
   return h('section.narrow', null, h('div', null, back()), h('h1', null, 'Το προφίλ μου'), faceCard(),
-    h('div.card', null, h('dl', null, h('div', null, h('dt', null, 'Ονοματεπώνυμο'), h('dd', null, me.name)), h('div', null, h('dt', null, 'Ρόλος'), h('dd', null, ROLES[me.role])))),
+    nameCard(),
     h('form.card', { onsubmit: submit(async () => { me.phone = (await api('profile', { phone: phone ?? me.phone })).phone; phone = null; phoneSaved = true; }) },
       h('label.f', { for: 'phone' }, 'Κινητό τηλέφωνο (προαιρετικά)', h('input', { id: 'phone', type: 'tel', inputmode: 'tel', autocomplete: 'tel', maxlength: 40, placeholder: 'π.χ. 69XXXXXXXX', value: phone ?? me.phone ?? '', oninput: e => { phone = e.target.value; phoneSaved = false; } })),
       h('p.soft', null, 'Το βλέπουν όλοι οι χρήστες στα «Άτομα». Άφησέ το κενό για να το σβήσεις.'), note && err(), phoneSaved && h('p', { role: 'status' }, 'Αποθηκεύτηκε.'), h('button.main', null, 'Αποθήκευση')), passwordCard(), me.role !== 'engineer' && pinCard(), feedbackButton());
@@ -1153,7 +1176,7 @@ async function forgetAll(id) {
   clearTimeout(saving); draft = fixing = null; task = newTask(); material = newMaterial(); plan = null; editing = { id: '' }; edits.clear(); moving = {}; retask = {}; typed = {}; conv = null;
   for (const k in replies) delete replies[k];
   for (const k in answers) delete answers[k];
-  phone = null; phoneSaved = false; pass = newPass(); own = newOwn(); note = welcome = query = ''; filter = 'main'; freshCode = confirmDelete = null;
+  phone = null; phoneSaved = false; pass = newPass(); own = newOwn(); naming = null; nameSaved = false; note = welcome = query = ''; filter = 'main'; freshCode = confirmDelete = null;
   allProjects = showDone = false; group = ''; for (const x of [turned, swapping, unfolded]) x.clear();
   feedbacks = []; fb = { id: newId(), text: '', open: false, sent: false }; reports = []; tasks = []; materials = []; projects = []; requests = []; leads = []; techs = []; people = []; chats = [];
   try { const s = await store('readwrite'); await new Promise(ok => { const q = s.delete('draft'); q.onsuccess = q.onerror = ok; }); } catch {} // the report kept on the phone, with its photos
@@ -1185,7 +1208,7 @@ function render(focusId) {
   else body = h('main', null, listView());
   const tab = (to, text, n) => h('button', { 'aria-current': (to ? route === to || (to === 'projects' && route.startsWith('p-')) : !/^(tasks|materials|people|profile|feedback|projects|chat|p-.*|c-.*)$/.test(route)) && 'page', onclick: () => go(to) }, text + (n ? ` (${n})` : ''));
   const nav = h('nav', { 'aria-label': 'Ενότητες' }, tab('', 'Αναφορές', reports.filter(r => r.status === 'pending' && (eng || r.by.id === me.id)).length), tab('tasks', 'Εργασίες', tasks.filter(t => !t.done).length), tab('materials', 'Υλικά', materials.filter(waits).length), tab('projects', 'Έργα', me.role === 'engineer' && requests.length), chatTab()); // the last header button, sign out, is red: .out
-  app.replaceChildren(h('header', null, h('b', null, h('img', { src: 'app-192.png', alt: '', width: 48, height: 48 }), 'SABO Panel Reports System'), h('button', { onclick: () => go('people') }, 'Άτομα'),
+  app.replaceChildren(h('header', null, h('b', null, h('img', { src: 'app-192.png', alt: '', width: 48, height: 48 }), 'SABO Panel Reports System'), peopleButton(),
     h('button', { onclick: () => go('profile') }, 'Προφίλ' + (freshFeedback() ? ` (${freshFeedback()})` : '')),
     h('button.out', { onclick: async () => { try { const out = await api('logout', {}); const id = me.id; keepCred(out?.kept); me = null; await forgetAll(id); auth = 'login'; history.replaceState(null, '', location.pathname); } catch (e) { note = e.message; } render(); } }, 'Έξοδος')), nav, body, legal(), ...(!talk && route !== 'chat' ? [bubble()] : []));
   if (route !== lastRoute) { scrollTo(0, 0); lastRoute = route; }
@@ -1193,19 +1216,19 @@ function render(focusId) {
   if (focusId) { const el = document.getElementById(focusId); el?.focus(); if (caret != null && el?.type !== 'radio') try { el.setSelectionRange(caret, caret); } catch {} }
 }
 document.addEventListener('touchstart', () => {}, { passive: true }); // lets iPhones show a button being pressed
-addEventListener('hashchange', () => { note = ''; editing.saved = false; confirmDelete = null; showDone = false; phone = null; phoneSaved = false; pass = newPass(); own = newOwn(); fb.sent = false; if (location.hash !== '#people') freshCode = null; else if (me) loadPeople(); if (me && location.hash !== '#new') refresh(); render(); });
+addEventListener('hashchange', () => { note = ''; editing.saved = false; confirmDelete = null; showDone = false; phone = null; phoneSaved = false; pass = newPass(); own = newOwn(); naming = null; nameSaved = false; fb.sent = false; if (location.hash !== '#people') freshCode = null; else if (me) loadPeople(); if (me && location.hash !== '#new') refresh(); render(); });
 
 async function refresh() {
   if (!me || me.choose || document.hidden) return;
   try {
-    const all = () => JSON.stringify([reports, tasks, materials, projects, leads, chats, requests, feedbacks.map(f => [f.id, f.fresh])]), was = all();
+    const all = () => JSON.stringify([reports, tasks, materials, projects, leads, chats, requests, feedbacks.map(f => [f.id, f.fresh]), people.filter(u => u.pending).map(u => u.id)]), was = all();
     if (!busy) await loadLists();
     reports = await api('reports');
     if (all() === was) return;
-    showUnread();
+    showUnread(); showWaiting();
     if (location.hash.startsWith('#c-') && conv) return; // an open conversation updates itself
     if (/^#(tasks|materials|projects|p-|chat$)/.test(location.hash) && document.activeElement?.matches('input:not([type=checkbox]),textarea,select')) return; // not while typing
-    const typing = document.getElementById('comment')?.value || document.getElementById('assign-to')?.value || ['new', 'edit', 'people', 'profile'].includes(location.hash.slice(1));
+    const typing = document.getElementById('comment')?.value || document.getElementById('assign-to')?.value || ['new', 'edit', 'profile'].includes(location.hash.slice(1));
     if (!typing) render(document.activeElement?.id === 'q' ? 'q' : undefined);
   } catch {}
 }

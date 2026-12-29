@@ -196,6 +196,31 @@ function answerRequests(p, id, by) {
   log(by, 'Άνοιξε το έργο που ζητήθηκε με αναφορά', { project: p.name });
   notify([...new Set(mine.flatMap(x => x.from.map(y => y.id)))].filter(y => y !== by.id), { title: 'Άνοιξε το έργο: ' + p.name, body: 'Το ζήτησες με αναφορά. Τώρα υπάρχει στη λίστα.', to: 'p-' + p.id });
 }
+// a person's new name on everything already saved; where there is an id it decides, elsewhere the old name
+function renamePerson(user, was, name) {
+  const swap = (x, top) => { // true: something changed; top: a project, a request or a material, whose own name is not a person's
+    let changed = false;
+    for (const [k, v] of Object.entries(x)) {
+      if (v && typeof v === 'object') changed = swap(v) || changed;
+      else if (typeof v === 'string' && ['name', 'by', 'to', 'from'].includes(k) && !(top && k === 'name') && !(k === 'from' && x.what === 'edit')) { // edit: from is the earlier text
+        const id = k === 'name' ? x.id : k === 'by' ? x.byId : undefined;
+        const now = id ? (id === user.id ? name : v) : v.split(', ').map(y => y === was ? name : y).join(', ');
+        if (now !== v) { x[k] = now; changed = true; }
+      }
+    }
+    return changed;
+  };
+  const renewed = list => { const next = structuredClone(list); return next.map(x => swap(x, true)).some(Boolean) ? next : null; };
+  let next;
+  for (const r of [...reports.values()]) if (next = renewed([r])) { saveReport(next[0]); reports.set(r.number, next[0]); }
+  if (next = renewed(tasks)) { saveList('checklist.json', next); tasks = next; }
+  if (next = renewed(materials)) { saveList('materials.json', next); materials = next; }
+  if (next = renewed(projects)) { saveList('projects.json', next); projects = next; }
+  if (next = renewed(requests)) saveRequests(next);
+  if (next = renewed(feedback)) { savePrivate('feedback.json', next); feedback = next; }
+  const rooms = structuredClone(chat.rooms);
+  if (Object.values(rooms).flat().map(m => swap(m, true)).some(Boolean)) saveChat({ ...chat, rooms });
+}
 // engineers see all reports, the others their own and those of the projects they work on
 const crewOf = t => t.team || (t.to ? [t.to] : []); // the technicians of a task: team when there are several, otherwise the one in to
 const seesReport = (user, r) => user.role === 'engineer' || r.by.id === user.id || (!!r.projectId
@@ -553,6 +578,17 @@ async function api(req, res, url) {
     if (!users.includes(user) || !sessions.includes(s)) throw new Stop(401, 'Χρειάζεται σύνδεση');
     user.pin = pin; savePrivate('users.json', users);
     return { ok: true };
+  }
+  if (p[0] === 'profile' && p[1] === 'name' && POST) { // the new name also goes on what this person has already sent
+    const name = str((await readBody(req, 1000)).name, 60).replace(/\s+/g, ' '), was = user.name, other = byName(name);
+    if (!/^\S+ \S+/.test(name)) throw new Stop(400, 'Γράψε όνομα και επώνυμο');
+    if (other && other !== user) throw new Stop(409, 'Υπάρχει ήδη χρήστης με αυτό το όνομα');
+    if (!users.includes(user)) throw new Stop(401, 'Χρειάζεται σύνδεση');
+    if (name === was) return { name };
+    renamePerson(user, was, name);
+    log(user, 'Άλλαξε το ονοματεπώνυμό του/της', null, name);
+    user.name = name; savePrivate('users.json', users); // last: if a file above could not be written, saving again finishes the rest
+    return { name };
   }
   if (p[0] === 'profile' && !p[1] && POST) { // each person changes only their own
     const phone = goodPhone((await readBody(req, 1000)).phone);

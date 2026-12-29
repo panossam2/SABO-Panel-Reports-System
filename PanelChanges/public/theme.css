@@ -175,8 +175,15 @@ dialog.sketch{color:#fff;color-scheme:dark;overflow:hidden;padding:max(10px,env(
 dialog.sketch button:not(:disabled):hover{background:#3a4143;color:#fff}dialog.sketch button[aria-pressed=true]:not(.ink){background:#8ef0dc;color:#06201f;border-color:#8ef0dc}dialog.sketch .good,dialog.sketch .good:not(:disabled):hover{background:#17864a;color:#fff;border-color:transparent}
 .inks{display:flex;gap:6px}dialog.sketch .ink{width:40px;min-height:40px;padding:0;border-radius:50%;border:2px solid #59605f}dialog.sketch .ink[aria-pressed=true]{outline:3px solid #8ef0dc;outline-offset:2px}
 dialog.sketch small{color:#ffffffc0}dialog.sketch .skphoto{flex:1;min-height:0;position:relative}.skphoto canvas{position:absolute;inset:0;margin:auto;max-width:100%;max-height:100%;touch-action:none;cursor:crosshair;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+/* the pencil beside the name on the profile */
+dd.withpen>.pen{width:44px;min-height:44px;border-color:transparent;background:none}
+@media(hover:hover){dd.withpen>.pen:not(:disabled):hover{background:color-mix(in srgb,currentColor 16%,transparent);border-color:transparent;box-shadow:none;transform:scale(1.06)}}
+dd.withpen>.pen:not(:disabled):active{background:color-mix(in srgb,currentColor 30%,transparent);box-shadow:none;transform:scale(.92)}
 /* back, on the profile and the people pages */
 .plain.goback.back{min-height:44px}
+/* the x inside the profile photo, which removes it; its touch area is bigger than the circle */
+.facebox{position:relative;flex:none;display:block}.facebox .x{position:absolute;top:10px;right:10px;width:28px;min-height:28px;height:28px;padding:0;border:0;border-radius:50%;display:grid;place-items:center;background:#16191a;color:#fff;font-size:20px;line-height:1}.facebox .x::after{content:"";position:absolute;inset:-8px}
+.facebox .x:not(:disabled):hover{background:#d92d25;color:#fff;transform:scale(1.08)}
 /* the feedback button, last on the profile page */
 .feedback{display:grid;gap:10px}
 .fbitem{display:grid;gap:4px;overflow-wrap:anywhere}.fbitem p{white-space:pre-wrap}.fbitem .count{margin-left:8px}.fbitem .head>b{flex:1}.fbitem .head>.trash{margin:-8px -10px -8px 0}.fbitem .bar{margin-top:8px}

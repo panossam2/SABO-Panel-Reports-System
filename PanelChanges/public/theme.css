@@ -187,3 +187,7 @@ dd.withpen>.pen:not(:disabled):active{background:color-mix(in srgb,currentColor 
 /* the feedback button, last on the profile page */
 .feedback{display:grid;gap:10px}
 .fbitem{display:grid;gap:4px;overflow-wrap:anywhere}.fbitem p{white-space:pre-wrap}.fbitem .count{margin-left:8px}.fbitem .head>b{flex:1}.fbitem .head>.trash{margin:-8px -10px -8px 0}.fbitem .bar{margin-top:8px}
+/* the shapes, and the camera inside the app */
+dialog.sketch .shape{width:46px;padding:0;display:grid;place-items:center}dialog.sketch [hidden]{display:none}
+.skphoto video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}.camera p{margin:0}
+dialog.sketch .snap,dialog.sketch .snap:not(:disabled):hover{align-self:center;width:72px;height:72px;margin:6px;padding:0;border-radius:50%;background:#fff;border:5px solid #00696f;outline:3px solid #fff}dialog.sketch .snap:disabled{opacity:.4}dialog.sketch .snap:not(:disabled):active{transform:scale(.92)}

@@ -128,7 +128,10 @@ function installHelp() {
 
 const newCred = () => ({ name: '', password: '', setup: '', role: '', phone: '', phoneOpen: false, kept: false, pin: '' });
 const DOTS = '••••••••••'; // stands for the password of a remembered sign-in, which the device itself never has
-const keepCred = name => { cred = { ...newCred(), name: name || '', password: name ? DOTS : '', kept: !!name }; };
+const NAME_KEY = 'last-name'; // only the name, for when the sign-in itself is no longer remembered
+const keepName = name => { try { if (name) localStorage.setItem(NAME_KEY, name); } catch {} };
+const lastName = () => { try { return localStorage.getItem(NAME_KEY) || ''; } catch { return ''; } };
+const keepCred = name => { cred = { ...newCred(), name: name || lastName(), password: name ? DOTS : '', kept: !!name }; };
 let auth = 'login', cred = newCred(), welcome = '', needSetup = false, trial = !!DEMO, showPassword = false;
 const passwordField = (id, label, auto) => {
   const input = h('input', { id, type: showPassword ? 'text' : 'password', autocomplete: auto, autocapitalize: 'none', spellcheck: 'false', required: true, maxlength: 200, minlength: auto === 'new-password' ? 8 : null, value: cred.password, oninput: e => { cred.password = e.target.value; cred.kept = false; show.hidden = false; } });
@@ -147,7 +150,7 @@ const submit = work => async e => {
   try { await work(); } catch (x) { note = x.message; }
   sending = false; render();
 };
-const enter = async () => { cred = newCred(); showPassword = false; await start(); };
+const enter = async () => { keepName(cred.name.trim()); cred = newCred(); showPassword = false; await start(); };
 const turn = to => { auth = to; note = welcome = ''; cred.password = ''; cred.pin = ''; if (cred.kept) cred = { ...newCred(), name: to === 'forgot' ? cred.name : '' }; render(); };
 
 function loginView() {

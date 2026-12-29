@@ -56,8 +56,8 @@ const ROLES = { technician: 'τεχνικός', quality: 'μηχανικός ε�
 for (const u of users) delete u.ask; // the personal question, replaced by the PIN
 const goodRole = v => typeof v === 'string' && Object.hasOwn(ROLES, v) ? v : 'technician';
 let sessions = loadPrivate('sessions.json', []); // {hash,userId,at}
-// a device that signed in with the password may sign the same person in again for 30 days after signing out, without the password being stored on it
-const KEEP = 30 * 864e5;
+// a device that signed in with the password may sign the same person in again after signing out, without the password being stored on it
+const KEEP = 400 * 864e5; // renewed at every sign-in and sign-out; browsers keep a cookie no longer than this
 let kept = loadPrivate('kept.json', []); // {hash,userId,at}, at: when the password was last typed
 let subs = loadPrivate('subscriptions.json', []); // {userId,session,sub}
 // the chat, kept in ./private because the OneDrive folder may be shared
@@ -398,8 +398,8 @@ async function api(req, res, url) {
     const b = await readBody(req, 2000), name = str(b.name, 60), password = typeof b.password === 'string' ? b.password.slice(0, 200) : '';
     if (b.kept === true) {
       const k = keptSignIn(req);
-      if (!k || nameKey(k.user.name) !== nameKey(name)) throw new Stop(401, 'Πέρασαν 30 μέρες ή άλλαξε ο κωδικός. Γράψε ξανά τον κωδικό σου.');
-      return signIn(k.user);
+      if (!k || nameKey(k.user.name) !== nameKey(name)) throw new Stop(401, 'Η συσκευή δεν σε θυμάται πια ή άλλαξε ο κωδικός. Γράψε ξανά τον κωδικό σου.');
+      return signIn(k.user, {}, true);
     }
     const ok = attempt(nameKey(name)), user = byName(name);
     const right = await rightPassword(password, user?.password);
@@ -478,8 +478,10 @@ async function api(req, res, url) {
   if (p[0] === 'logout' && POST) {
     sessions = sessions.filter(x => x !== s); subs = subs.filter(x => x.session !== s.hash);
     savePrivate('sessions.json', sessions); savePrivate('subscriptions.json', subs);
-    res.setHeader('Set-Cookie', 'sid=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0' + secure);
-    return { ok: true, kept: keptSignIn(req)?.user.name || '' };
+    const keep = !TRIAL && !s.choose, cookies = ['sid=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0' + secure];
+    if (keep) cookies.push(keepDevice(user));
+    res.setHeader('Set-Cookie', cookies);
+    return { ok: true, kept: keep ? user.name : keptSignIn(req)?.user.name || '' };
   }
 
   if (p[0] === 'password' && POST) { // after a temporary password, or from the profile with the current one

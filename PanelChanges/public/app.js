@@ -662,14 +662,15 @@ function groupBar(list) {
   return h('div.bar', { role: 'group', 'aria-label': 'Ποιους θέλεις να δεις' }, [['', 'Όλοι'], ['technician', 'Τεχνικοί'], ['quality', 'Μηχανικοί Ελέγχου Ποιότητας'], ['engineer', 'Μελετητές']].map(([v, t]) =>
     h('button.chip', { 'aria-pressed': String(group === v), onclick: () => { group = v; render(); } }, `${t} (${list.filter(u => !v || u.role === v).length})`)));
 }
+const personFacts = u => h('dl', null, // the same facts on every card in "Atoma", whoever is looking
+  h('div', null, h('dt', null, 'Ρόλος'), h('dd', null, ROLES[u.role])),
+  h('div', null, h('dt', null, 'Κινητό τηλέφωνο'), h('dd', null, u.phone ? h('a.tel', { href: 'tel:' + u.phone.replace(/[^+\d]/g, '') }, u.phone) : 'Δεν έχει προστεθεί')));
 function colleaguesView() {
-  const shown = people.filter(inGroup);
-  return h('section.narrow', { 'aria-label': 'Άτομα' }, h('div', null, back()), groupBar(people), note && err(),
-    h('ul.list', null, shown.map(u => h('li.card', null, who(u), h('dl', null,
-      h('div', null, h('dt', null, 'Ρόλος'), h('dd', null, ROLES[u.role])),
-      h('div', null, h('dt', null, 'Κινητό τηλέφωνο'), h('dd', null, u.phone ? h('a.tel', { href: 'tel:' + u.phone.replace(/[^+\d]/g, '') }, u.phone) : 'Δεν έχει προστεθεί')),
-      h('div', null, h('dt', null, u.projects?.length > 1 ? 'Έργα' : 'Έργο'), u.projects?.length ? u.projects.map(x => h('dd', null, x)) : h('dd', null, 'Δεν έχει αναλάβει έργο ακόμα')))))),
-    !shown.length && h('div.card', null, h('p.soft', null, people.length ? 'Κανείς σε αυτή την κατηγορία ακόμα.' : 'Δεν υπάρχουν άλλα άτομα ακόμα.')));
+  const order = ['engineer', 'quality', 'technician'];
+  const all = [...people.filter(u => u.id !== me.id), me].sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role)), shown = all.filter(inGroup); // with the user too, among those of the same role
+  return h('section.narrow', { 'aria-label': 'Άτομα' }, h('div', null, back()), groupBar(all), note && err(),
+    h('ul.list', null, shown.map(u => h('li.card', null, who(u), personFacts(u)))),
+    !shown.length && h('div.card', null, h('p.soft', null, 'Κανείς σε αυτή την κατηγορία ακόμα.')));
 }
 function peopleView() {
   const make = async (path, body, method) => { note = ''; freshCode = null; try { const r = await api(path, body, method); if (r.code) freshCode = r; } catch (e) { note = e.message; } await loadPeople(); };
@@ -693,11 +694,11 @@ function peopleView() {
       h('button.good', { onclick: () => make(`users/${u.id}/approve`, { role: u.role }) }, 'Έγκριση ως ' + as(u.role)), ask(u))))),
     wait.length > 0 && h('h2', null, 'Χρήστες'),
     !shown.length && h('div.card', null, h('p.soft', null, 'Κανείς σε αυτή την κατηγορία ακόμα.')),
-    h('ul.list', null, shown.map(u => h('li.card', null, who(u, h('p.soft', null, `${ROLES[u.role]}, ${!u.active ? 'δεν είναι συνδεδεμένος' : u.alerts ? 'ειδοποιήσεις ανοιχτές' : 'χωρίς ειδοποιήσεις'}`), u.phone && h('a.tel', { href: 'tel:' + u.phone.replace(/[^+\d]/g, '') }, u.phone)),
+    h('ul.list', null, shown.map(u => h('li.card', null, who(u, h('p.soft', null, !u.active ? 'Δεν είναι συνδεδεμένος' : u.alerts ? 'Ειδοποιήσεις ανοιχτές' : 'Χωρίς ειδοποιήσεις')), personFacts(u),
       h('div.bar', null, u.id !== me.id && h('button', { onclick: () => make(`users/${u.id}/code`, {}) }, 'Ξέχασε τον κωδικό'), u.id !== me.id && ask(u))))));
 }
 
-// ---------- chat: engineers with everyone, technicians and quality control only with engineers ----------
+// ---------- chat: engineers and technicians with everyone, quality control with everyone except each other; the team conversation is only for engineers ----------
 let chats = [], conv = null, typed = {}; // conv: the open conversation; typed: unsent text and photos per conversation
 let mini = null, miniAt = ''; // the small chat window beside the round button, and the conversation open in it (empty: the list)
 const inChat = () => (location.hash.startsWith('#c-') || (mini && miniAt)) && me && !me.choose;
@@ -744,7 +745,7 @@ function chatTab() {
   return h('button', { id: 'tab-chat', 'aria-current': (route === 'chat' || route.startsWith('c-')) && 'page', onclick: () => go('chat') }, 'Συνομιλίες' + (n ? ` (${n})` : ''));
 }
 function showUnread() {
-  syncBubble(); if (mini && !miniAt) drawMini();
+  syncBubble(); if (mini && !miniAt && document.activeElement?.id !== 'mini-to') drawMini(); // not while someone is being chosen
   const old = document.getElementById('tab-chat'), now = chatTab(), count = el => /\((\d+)\)$/.exec(el.textContent)?.[1];
   if (!old || count(old) === count(now)) return;
   const focused = document.activeElement === old; old.replaceWith(now); if (focused) now.focus();
@@ -752,11 +753,17 @@ function showUnread() {
 function chatsView(small) { // small: inside the small window
   const row = c => h('li', null, h('button.row', { 'data-chat': c.id, onclick: () => small ? openMini(c.id) : go('c-' + c.id) }, c.id !== 'all' && face(c), h('span.grow', null, h('b', null, c.unread > 0 ? crewName(c) : c.name),
     h('span.clip', null, c.last ? (c.last.by.id === me.id ? 'Εσύ: ' : c.id === 'all' ? c.last.by.name + ': ' : '') + c.last.text : 'Κανένα μήνυμα ακόμα'), c.last && h('small.soft', null, time(c.last.at))), c.unread > 0 && h('span.count', null, c.unread > 99 ? '99+' : c.unread)));
-  const eng = me.role === 'engineer', pick = f => chats.filter(c => c.id !== 'all' && f(c)).sort((a, b) => (b.last?.at || 0) - (a.last?.at || 0) || a.name.localeCompare(b.name, 'el'));
-  const unread = pick(c => c.unread > 0), read = role => pick(c => !c.unread && c.role === role); // unread ones on top, whoever wrote them
+  const eng = me.role === 'engineer', groups = [['Μελετητές', 'engineer'], ['Τεχνικοί', 'technician'], ['Μηχανικοί Ελέγχου Ποιότητας', 'quality']];
+  const started = c => c.last || typed[c.id]?.text.trim() || typed[c.id]?.photos.length; // someone just chosen joins the list with the first message, or with one left unsent
+  const talks = role => chats.filter(c => c.id !== 'all' && c.role === role && started(c)).sort((a, b) => (b.unread > 0) - (a.unread > 0) || (b.last?.at || 0) - (a.last?.at || 0) || a.name.localeCompare(b.name, 'el')); // unread ones first in their own group
+  const everyone = role => chats.filter(c => c.id !== 'all' && c.role === role).sort((a, b) => a.name.localeCompare(b.name, 'el'));
+  const toId = small ? 'mini-to' : 'chat-to', compose = h('div.card', null, h('h2', null, 'Νέο μήνυμα'), h('label.f', { for: toId }, 'Προς',
+    h('select', { id: toId, onchange: e => { const id = e.target.value; if (id) small ? openMini(id) : go('c-' + id); } }, h('option', { value: '' }, 'Διάλεξε άτομο'),
+      groups.map(([title, role]) => [title, everyone(role)]).filter(([, list]) => list.length).map(([title, list]) => h('optgroup', { label: title }, list.map(c => h('option', { value: c.id }, c.name)))))));
   return h(small ? 'div.minilist' : 'section.narrow', null, !small && h('h1', null, 'Συνομιλίες'), !small && note && err(),
-    eng ? h('ul.list', null, chats.filter(c => c.id === 'all').map(row)) : h('p.soft', null, 'Διάλεξε σε ποιον μελετητή θέλεις να γράψεις.'),
-    [['Νέα μηνύματα', unread], ['Μελετητές', read('engineer')], ['Τεχνικοί', read('technician')], ['Μηχανικοί Ελέγχου Ποιότητας', read('quality')]].flatMap(([title, list]) => list.length > 0 && [h('h2', null, title), h('ul.list', null, list.map(row))]));
+    compose, eng && h('ul.list', null, chats.filter(c => c.id === 'all').map(row)),
+    !eng && !chats.some(started) && h('p.soft', null, 'Δεν έχεις συνομιλίες ακόμα.'),
+    groups.map(([title, role]) => [title, talks(role)]).flatMap(([title, list]) => list.length > 0 && [h('h2', null, title), h('ul.list', null, list.map(row))]));
 }
 const message = m => h('li' + (m.by.id === me.id ? '.mine' : ''), null, conv.id === 'all' && m.by.id !== me.id && h('b', null, m.by.name), m.photos > 0 && h('div.photos' + (m.photos > 1 ? '' : '.one'), null, Array.from({ length: m.photos }, (_, i) => {
   const src = `api/chat/${conv.id}/${m.n}/${i + 1}`, alt = `Φωτογραφία ${i + 1}, ${m.by.name}`;
@@ -906,7 +913,7 @@ function render(focusId) {
   else if (r) body = h('main.split', null, listView(r.number), detailView(r));
   else body = h('main', null, listView());
   const tab = (to, text, n) => h('button', { 'aria-current': (to ? route === to || (to === 'projects' && route.startsWith('p-')) : !/^(tasks|materials|people|profile|projects|chat|p-.*|c-.*)$/.test(route)) && 'page', onclick: () => go(to) }, text + (n ? ` (${n})` : ''));
-  const nav = h('nav', { 'aria-label': 'Ενότητες' }, tab('', 'Αναφορές', reports.filter(r => r.status === 'pending').length), tab('tasks', 'Εργασίες', tasks.filter(t => !t.done).length), tab('materials', 'Υλικά', materials.filter(waits).length), tab('projects', 'Έργα', me.role === 'engineer' && requests.length), chatTab()); // the last header button, sign out, is red: .out
+  const nav = h('nav', { 'aria-label': 'Ενότητες' }, tab('', 'Αναφορές', reports.filter(r => r.status === 'pending' && (eng || r.by.id === me.id)).length), tab('tasks', 'Εργασίες', tasks.filter(t => !t.done).length), tab('materials', 'Υλικά', materials.filter(waits).length), tab('projects', 'Έργα', me.role === 'engineer' && requests.length), chatTab()); // the last header button, sign out, is red: .out
   app.replaceChildren(h('header', null, h('b', null, h('img', { src: 'app-192.png', alt: '', width: 48, height: 48 }), 'SABO Panel Reports System'), h('button', { onclick: () => go('people') }, 'Άτομα'),
     h('button', { onclick: () => go('profile') }, 'Προφίλ'),
     h('button.out', { onclick: async () => { try { const out = await api('logout', {}); const id = me.id; keepCred(out?.kept); me = null; await forgetAll(id); auth = 'login'; history.replaceState(null, '', location.pathname); } catch (e) { note = e.message; } render(); } }, 'Έξοδος')), nav, body, legal(), ...(!talk && route !== 'chat' ? [bubble()] : []));
@@ -926,7 +933,7 @@ async function refresh() {
     if (JSON.stringify([reports, tasks, materials, projects, leads, chats, requests]) === was) return;
     showUnread();
     if (location.hash.startsWith('#c-') && conv) return; // an open conversation updates itself
-    if (/^#(tasks|materials|projects|p-)/.test(location.hash) && document.activeElement?.matches('input:not([type=checkbox]),textarea,select')) return; // not while typing
+    if (/^#(tasks|materials|projects|p-|chat$)/.test(location.hash) && document.activeElement?.matches('input:not([type=checkbox]),textarea,select')) return; // not while typing
     const typing = document.getElementById('comment')?.value || document.getElementById('assign-to')?.value || ['new', 'edit', 'people', 'profile'].includes(location.hash.slice(1));
     if (!typing) render(document.activeElement?.id === 'q' ? 'q' : undefined);
   } catch {}

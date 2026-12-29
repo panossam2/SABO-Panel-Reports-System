@@ -18,8 +18,9 @@ WHAT IT DOES
     asks the engineers to open it.
   - Tasks: anyone can add a task, give it to a technician and tick it off.
   - Materials: a list of what is missing for each panel, until it arrives.
-  - Chat: technicians write to engineers, and engineers to everyone, with
-    photos. Engineers also have a group chat of their own.
+  - Chat: engineers and technicians write to everyone, with photos. Quality
+    control writes to everyone except each other. Engineers also have a
+    group chat of their own.
   - Notifications: the phone shows new reports, answers, tasks and requests.
   - People: everyone has their own account, and an engineer approves each one.
 

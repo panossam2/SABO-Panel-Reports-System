@@ -719,8 +719,8 @@ async function api(req, res, url) {
 
   if (p[0] === 'technicians' && GET) return users.filter(u => u.role !== 'engineer' && !u.pending).map(u => ({ id: u.id, name: u.name, role: u.role })); // whom a task can be given to
   if (p[0] === 'leads' && GET) { onlyEngineer(); return users.filter(u => u.role === 'engineer' && !u.pending).map(u => ({ id: u.id, name: u.name })); }
-  if (p[0] === 'chat') { // one room for all engineers, and one for each pair of people; technicians and quality control write only to engineers, not to each other
-    const others = users.filter(u => !u.pending && u.id !== user.id && (engineer || u.role === 'engineer'));
+  if (p[0] === 'chat') { // one room for all engineers, and one for each pair of people; engineers and technicians write to everyone, quality control to everyone except each other
+    const others = users.filter(u => !u.pending && u.id !== user.id && (user.role !== 'quality' || u.role !== 'quality'));
     const seen = key => chat.read[user.id]?.[key] || 0;
     if (GET && !p[1]) return [...(engineer ? [{ id: 'all', name: 'Power Distribution Team' }] : []), ...others.map(u => ({ id: u.id, name: u.name, role: u.role, face: u.face || 0 }))].map(x => {
       const key = roomKey(user.id, x.id), list = chat.rooms[key] || [], last = list.at(-1);

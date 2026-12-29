@@ -10,7 +10,7 @@ const whatName = r => r.kind === 'problem' ? 'Περιγραφή' : r.kind !== '
 const STATUS = { info: 'Ενημέρωση', pending: 'Ανοιχτό πρόβλημα', resolved: 'Λύθηκε', withdrawn: 'Αποσύρθηκε', approved: 'Εγκρίθηκε', rejected: 'Απορρίφθηκε' };
 const asksApproval = r => r.stage === 'stopped' && !['problem', 'request'].includes(r.kind); // the technician stopped until it is approved
 const statusName = r => r.status === 'pending' && asksApproval(r) ? 'Θέλει έγκριση' : STATUS[r.status];
-const REASONS = ['Δεν υπάρχει στην αποθήκη', 'Δεν χωράει', 'Λάθος στο σχέδιο', 'Άλλο']; // for the last one the person writes the problem
+const REASONS = ['Δεν χωράει', 'Δεν υπάρχει στην αποθήκη', 'Λάθος στο ηλεκτρολογικό σχέδιο', 'Άλλο']; // for the last one the person writes the problem
 const ROLES = { technician: 'Τεχνικός', quality: 'Μηχανικός Ελέγχου Ποιότητας', engineer: 'Μελετητής' }; // quality control has the technicians' rights
 const as = role => ({ technician: 'τεχνικός', quality: 'μηχανικός ελέγχου ποιότητας' }[role] || 'μελετητής');
 const DEMO = window.DEMO_API;
@@ -291,7 +291,7 @@ async function openFix(n, msg) {
       photos.push(await new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = no; f.readAsDataURL(blob); }));
     }
     const listed = !r.reason || (r.reason !== 'Άλλο' && REASONS.includes(r.reason));
-    fixing = { ...newDraft(), edit: r.number, before: whereText(r), pick: 'other', ...(msg && { here: true, pick: r.projectId || 'other', project: r.projectId ? '' : r.project || '', panel: r.panel }), kind: r.kind, sub: r.sub, now: r.now, why: r.why || '', reason: listed ? r.reason || '' : 'Άλλο', other: listed ? '' : r.reason, approval: r.stage === 'stopped' ? 'yes' : 'no', photos };
+    fixing = { ...newDraft(), edit: r.number, before: whereText(r), pick: 'other', ...(msg && { here: true, pick: r.projectId || 'other', project: r.projectId ? '' : r.project || '', panel: r.panel }), kind: r.kind, sub: r.sub, was: r.was || '', now: r.now, why: r.why || '', reason: listed ? r.reason || '' : 'Άλλο', other: listed ? '' : r.reason, approval: r.stage === 'stopped' ? 'yes' : 'no', photos };
     go('edit');
   } catch { const text = 'Η αναφορά δεν άνοιξε για επεξεργασία. Δοκίμασε ξανά.'; if (msg) msg.textContent = text; else { note = text; render(); } }
 }
@@ -320,7 +320,7 @@ function formView(d = draft) {
     e.preventDefault(); if (sending) return;
     sending = true; note = ''; render();
     try {
-      const r = await api(d.edit ? `reports/${d.edit}/edit` : 'reports', { ...d, shots: undefined, shotAt: d.shots?.[0] || 0, ...placeOf(d), stage: !problem && d.approval === 'yes' ? 'stopped' : '', tag: '', was: '', reason: d.reason === 'Άλλο' ? d.other : d.reason, other: undefined, ...(problem && { why: '', reason: '' }) }); // fields hidden for this category are not sent
+      const r = await api(d.edit ? `reports/${d.edit}/edit` : 'reports', { ...d, shots: undefined, shotAt: d.shots?.[0] || 0, ...placeOf(d), stage: !problem && d.approval === 'yes' ? 'stopped' : '', tag: '', was: problem ? '' : (d.was || '').trim(), reason: d.reason === 'Άλλο' ? d.other : d.reason, other: undefined, ...(problem && { why: '', reason: '' }) }); // fields hidden for this category are not sent
       await loadLists().catch(() => {});
       reports = [r, ...reports.filter(x => x.number !== r.number)];
       if (d.edit) { fixing = null; sending = false; go('r-' + r.number); return; }
@@ -328,8 +328,9 @@ function formView(d = draft) {
       sending = false; go('r-' + r.number);
     } catch (x) { sending = false; note = x.offline && !d.edit ? 'Δεν υπάρχει σύνδεση. Η αναφορά κρατήθηκε στο κινητό, πάτησε «Αποστολή» όταν έχεις σήμα.' : x.message; render(); }
   };
-  const what = field('now', problem ? 'Ποιο είναι το πρόβλημα;' : 'Τι βάζεις ή αλλάζεις', { required: true, class: problem ? null : 'low' }, true);
-  return h('section.narrow', null, h('div', null, d.edit ? h('button.plain', { type: 'button', onclick: () => go(d.here ? 'r-' + d.edit : 'projects') }, d.here ? '‹ Πίσω' : '‹ Έργα') : back()), h('h1', null, d.edit ? `Επεξεργασία αναφοράς #${d.edit}` : 'Νέα αναφορά'), h('form', { onsubmit: send },
+  const what = problem ? field('now', 'Ποιο είναι το πρόβλημα;', { required: true }, true)
+    : h('div.swap.pair', null, field('was', 'Στο σχέδιο (προαιρετικά)', { maxlength: 500, placeholder: 'Τι δείχνει το σχέδιο' }, true), h('i', { 'aria-hidden': 'true' }, '→'), field('now', 'Αλλαγή', { required: true, placeholder: 'Τι βάζεις ή αλλάζεις' }, true));
+  return h('section.narrow', null, h('div', null, h('button.plain.goback.big', { type: 'button', onclick: () => go(!d.edit ? '' : d.here ? 'r-' + d.edit : 'projects') }, d.edit && !d.here ? '‹ Έργα' : '‹ Πίσω')), h('h1', null, d.edit ? `Επεξεργασία αναφοράς #${d.edit}` : 'Νέα αναφορά'), h('form', { onsubmit: send },
     h('fieldset', null, h('legend', null, 'Τι συνέβη;'), h('div.opts', null, ['change', 'problem'].map(v => radio('kind', v, KIND[v])))),
     SUB[d.kind] && h('fieldset', null, h('legend', null, 'Τι είδους αλλαγή;'), h('div.opts', null, Object.entries(SUB[d.kind]).map(([v, t]) => radio('sub', v, t)))),
     d.edit && !d.here && h('p.soft', null, `Γράψε ξανά το έργο και τον πίνακα. Πριν: ${d.before}`),

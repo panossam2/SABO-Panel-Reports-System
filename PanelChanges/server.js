@@ -584,7 +584,7 @@ async function api(req, res, url) {
       if (!own) throw new Stop(403, 'Δεν είναι δική σου αναφορά');
       if (!['info', 'pending'].includes(r.status)) throw new Stop(409, 'Η αναφορά έχει ήδη απαντηθεί');
       const { projectId, ...rest } = r, n = goodReport(b, engineer), photos = jpegs(b.photos), at = Date.now();
-      const next = { ...rest, ...n, tag: r.tag, was: r.was, photos: photos.length, edited: at, status: needsHelp(n) ? 'pending' : 'info', history: [...r.history, { comment: 'Διόρθωσε την αναφορά.', name: user.name, at }] };
+      const next = { ...rest, ...n, tag: r.tag, photos: photos.length, edited: at, status: needsHelp(n) ? 'pending' : 'info', history: [...r.history, { comment: 'Διόρθωσε την αναφορά.', name: user.name, at }] };
       photos.forEach((x, i) => save(path.join(DATA, r.dir, `photo-${i + 1}.jpg`), x));
       saveReport(next); reports.set(r.number, next);
       for (let i = photos.length + 1; i <= r.photos; i++) try { fs.rmSync(path.join(DATA, r.dir, `photo-${i}.jpg`), { force: true }); } catch (e) { console.error('Photo not removed: ' + e.message); }

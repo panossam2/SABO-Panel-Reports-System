@@ -85,10 +85,11 @@ nav button,nav button:first-child{font-size:22.5px;min-height:60px;padding:10px 
 header button{font-size:20.5px;padding:10px 12px}
 @media(max-width:700px){header{flex-wrap:wrap;justify-content:flex-end}header b{flex:1 1 100%}}
 @media(max-width:480px){header{row-gap:4px}header b{font-size:min(18.2px,4.8vw)}header button{font-size:16.4px;padding:6px 7px;min-height:44px}header .out{min-height:40px}}
-/* on computers: bigger titles on the forms for a new task and a missing material; back and edit in petrol */
+/* on computers: people, profile, sign out in falling sizes; bigger titles on the forms for a new task and a missing material; back and edit in petrol */
 @media(min-width:621px){
 body:is([data-view=tasks],[data-view=materials]) .narrow>.panel>summary b{font-size:20.5px}
-.plain.goback,.fix{background:#00696f;color:#fff;border-color:transparent}.plain.goback{min-height:38px;padding:4px 10px;font-size:19px;text-shadow:none}.split .goback{font-size:20.5px}
+.plain.goback,.fix{background:#00696f;color:#fff;border-color:transparent}.plain.goback{min-height:38px;padding:4px 10px;font-size:19px;text-shadow:none}.split .goback{font-size:20.5px}.plain.goback.big{min-height:43px;font-size:20.6px}
+header button{min-height:47px;font-size:22.6px;padding-block:6px}header button+button{font-size:20.5px}header .out.out{font-size:18.6px}
 .plain.goback:not(:disabled):hover,.fix:not(:disabled):hover{background:#00545a;color:#fff;border-color:transparent;text-decoration:none}
 }
 /* a material's "arrived" button is as wide as "ordered": the longer word, unseen, sets its width */

@@ -117,10 +117,10 @@ main.chat .talk{flex:1;min-height:0}main.chat .talk>*{flex:none}
 main.chat .talk>.msgs{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;justify-content:flex-start;padding-right:6px}
 main.chat .msgs li{flex:none}main.chat .msgs li:first-child{margin-top:auto}main.chat .say{position:static}
 @media(max-width:620px){#app>main.chat{padding-top:10px}main.chat .talk{gap:10px}}
-/* the take-a-photo button is a light grey */
-#app .shoot>button:first-child{background:light-dark(#d2d4d6,#666a6c);color:var(--ink);border-color:light-dark(#9a9ea1,#94999b)}
-@media(hover:hover){#app .shoot>button:first-child:not(:disabled):hover{background:light-dark(#c4c7c9,#5c6062)}}
-/* add a technician to a project: a list that looks like a button, beside the title; on computers at the right edge */
+/* the take-a-photo button is a light grey, also over a colour kept from the layout editor */
+#app .shoot>button:first-child{background:light-dark(#d2d4d6,#666a6c)!important;color:var(--ink)!important;border-color:light-dark(#9a9ea1,#94999b)}
+@media(hover:hover){#app .shoot>button:first-child:not(:disabled):hover{background:light-dark(#c4c7c9,#5c6062)!important}}
+/* add a technician to a project: a list that looks like a button, beside the title */
 .addtech{width:auto;max-width:100%;min-height:44px;padding:6px 12px;font-weight:600;color:var(--act);border-color:var(--act);cursor:pointer}.addtech option{color:var(--ink);background:var(--card);font-weight:400}.addtech:disabled{opacity:.55;cursor:default}
 @media(min-width:621px){.addtech{width:298px;margin-left:auto}}
 @media(hover:hover){.addtech:not(:disabled):hover{background:color-mix(in srgb,var(--act) 12%,var(--card))}}

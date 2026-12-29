@@ -10,7 +10,7 @@ const whatName = r => r.kind === 'problem' ? 'Περιγραφή' : r.kind !== '
 const STATUS = { info: 'Ενημέρωση', pending: 'Ανοιχτό πρόβλημα', resolved: 'Λύθηκε', withdrawn: 'Αποσύρθηκε', approved: 'Εγκρίθηκε', rejected: 'Απορρίφθηκε' };
 const asksApproval = r => r.stage === 'stopped' && !['problem', 'request'].includes(r.kind); // the technician stopped until it is approved
 const statusName = r => r.status === 'pending' && asksApproval(r) ? 'Θέλει έγκριση' : STATUS[r.status];
-const REASONS = ['Δεν χωράει', 'Δεν υπάρχει στην αποθήκη', 'Λάθος στο ηλεκτρολογικό σχέδιο', 'Ελαττωματικό υλικό', 'Άλλο']; // for the last one the person writes the problem
+const REASONS = ['Λάθος επιλογή υλικού', 'Λάθος στο ηλεκτρολογικό σχέδιο', 'Δεν χωράει', 'Δεν υπάρχει στην αποθήκη', 'Άλλο']; // for the last one the person writes the problem
 const ROLES = { technician: 'Τεχνικός', quality: 'Μηχανικός Ελέγχου Ποιότητας', engineer: 'Μελετητής' }; // quality control has the technicians' rights
 const as = role => ({ technician: 'τεχνικός', quality: 'μηχανικός ελέγχου ποιότητας' }[role] || 'μελετητής');
 const DEMO = window.DEMO_API;
@@ -291,7 +291,7 @@ async function openFix(n, msg) {
       photos.push(await new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = no; f.readAsDataURL(blob); }));
     }
     const listed = !r.reason || (r.reason !== 'Άλλο' && REASONS.includes(r.reason));
-    fixing = { ...newDraft(), edit: r.number, before: whereText(r), pick: 'other', ...(msg && { here: true, pick: r.projectId || 'other', project: r.projectId ? '' : r.project || '', panel: r.panel }), kind: r.kind, sub: r.sub, was: r.was || '', now: r.now, why: r.why || '', reason: listed ? r.reason || '' : 'Άλλο', other: listed ? '' : r.reason, approval: r.stage === 'stopped' ? 'yes' : 'no', photos };
+    fixing = { ...newDraft(), edit: r.number, before: whereText(r), pick: 'other', ...(msg && { here: true, pick: r.projectId || 'other', project: r.projectId ? '' : r.project || '', panel: r.panel }), kind: r.kind, sub: r.sub, now: r.now, why: r.why || '', reason: listed ? r.reason || '' : 'Άλλο', other: listed ? '' : r.reason, approval: r.stage === 'stopped' ? 'yes' : 'no', photos };
     go('edit');
   } catch { const text = 'Η αναφορά δεν άνοιξε για επεξεργασία. Δοκίμασε ξανά.'; if (msg) msg.textContent = text; else { note = text; render(); } }
 }
@@ -320,7 +320,7 @@ function formView(d = draft) {
     e.preventDefault(); if (sending) return;
     sending = true; note = ''; render();
     try {
-      const r = await api(d.edit ? `reports/${d.edit}/edit` : 'reports', { ...d, shots: undefined, shotAt: d.shots?.[0] || 0, ...placeOf(d), stage: !problem && d.approval === 'yes' ? 'stopped' : '', tag: '', was: problem ? '' : (d.was || '').trim(), reason: d.reason === 'Άλλο' ? d.other : d.reason, other: undefined, ...(problem && { why: '', reason: '' }) }); // fields hidden for this category are not sent
+      const r = await api(d.edit ? `reports/${d.edit}/edit` : 'reports', { ...d, shots: undefined, shotAt: d.shots?.[0] || 0, ...placeOf(d), stage: !problem && d.approval === 'yes' ? 'stopped' : '', tag: '', was: '', reason: d.reason === 'Άλλο' ? d.other : d.reason, other: undefined, ...(problem && { why: '', reason: d.reason }) }); // fields hidden for this category are not sent
       await loadLists().catch(() => {});
       reports = [r, ...reports.filter(x => x.number !== r.number)];
       if (d.edit) { fixing = null; sending = false; go('r-' + r.number); return; }
@@ -328,20 +328,22 @@ function formView(d = draft) {
       sending = false; go('r-' + r.number);
     } catch (x) { sending = false; note = x.offline && !d.edit ? 'Δεν υπάρχει σύνδεση. Η αναφορά κρατήθηκε στο κινητό, πάτησε «Αποστολή» όταν έχεις σήμα.' : x.message; render(); }
   };
-  const what = problem ? field('now', 'Ποιο είναι το πρόβλημα;', { required: true }, true)
-    : h('div.swap.pair', null, field('was', 'Στο σχέδιο (προαιρετικά)', { maxlength: 500, placeholder: 'Τι δείχνει το σχέδιο' }, true), h('i', { 'aria-hidden': 'true' }, '→'), field('now', 'Αλλαγή', { required: true, placeholder: 'Τι βάζεις ή αλλάζεις' }, true));
+  // on a problem the description below says the rest, so "other" asks for nothing more
+  const reasons = h('fieldset', null, h('legend', null, 'Ποιο από τα παρακάτω προβλήματα υπήρξε; (προαιρετικά)'), h('div.chips', null, REASONS.map((t, i) =>
+      h('button.chip', { type: 'button', id: 'f-reason-' + i, 'aria-pressed': String(d.reason === t), onclick: () => { d.reason = d.reason === t ? '' : t; keep(); render(d.reason === 'Άλλο' ? problem ? 'f-now' : 'f-other' : 'f-reason-' + i); } }, t))),
+      !problem && d.reason === 'Άλλο' && field('other', 'Ποιο ήταν το πρόβλημα;', { required: true, maxlength: 100, pattern: '.*\\S.*', title: 'Γράψε το πρόβλημα' }), !problem && h('p.soft', null, 'Αν διαλέξεις κάποιο, ο μελετητής θα ασχοληθεί μαζί σου μέχρι να λυθεί.'));
+  const what = field('now', problem ? 'Περιέγραψε το πρόβλημα' : 'Τι βάζεις ή αλλάζεις', { required: true, class: problem ? null : 'low' }, true);
   return h('section.narrow', null, h('div', null, h('button.plain.goback.big', { type: 'button', onclick: () => go(!d.edit ? '' : d.here ? 'r-' + d.edit : 'projects') }, d.edit && !d.here ? '‹ Έργα' : '‹ Πίσω')), h('h1', null, d.edit ? `Επεξεργασία αναφοράς #${d.edit}` : 'Νέα αναφορά'), h('form', { onsubmit: send },
     h('fieldset', null, h('legend', null, 'Τι συνέβη;'), h('div.opts', null, ['change', 'problem'].map(v => radio('kind', v, KIND[v])))),
     SUB[d.kind] && h('fieldset', null, h('legend', null, 'Τι είδους αλλαγή;'), h('div.opts', null, Object.entries(SUB[d.kind]).map(([v, t]) => radio('sub', v, t)))),
     d.edit && !d.here && h('p.soft', null, `Γράψε ξανά το έργο και τον πίνακα. Πριν: ${d.before}`),
     placeFields(d, 'f', { freePanel: true, saved: keep }),
+    problem && reasons,
     what,
     !problem && field('why', 'Περιγραφή αλλαγής (προαιρετικά)', {}, true),
     h('fieldset', null, h('legend', null, 'Φωτογραφίες'), h('div.shoot', null, h('button', { type: 'button', onclick: () => cam.click() }, 'Βγάλε φωτογραφία'), h('button', { type: 'button', onclick: () => pick.click() }, 'Από τη Συλλογή')), cam, pick,
       d.photos.length > 0 && h('div.photos', null, d.photos.map((src, i) => h('div', null, h('img', { src, alt: `Φωτογραφία ${i + 1}` }), h('button.x', { type: 'button', 'aria-label': `Αφαίρεση φωτογραφίας ${i + 1}`, onclick: () => { d.photos.splice(i, 1); d.shots?.splice(i, 1); keep(true); render(); } }, '×'))))),
-    !problem && h('fieldset', null, h('legend', null, 'Ποιο από τα παρακάτω προβλήματα υπήρξε; (προαιρετικά)'), h('div.chips', null, REASONS.map((t, i) =>
-      h('button.chip', { type: 'button', id: 'f-reason-' + i, 'aria-pressed': String(d.reason === t), onclick: () => { d.reason = d.reason === t ? '' : t; keep(); render(d.reason === 'Άλλο' ? 'f-other' : 'f-reason-' + i); } }, t))),
-      d.reason === 'Άλλο' && field('other', 'Ποιο ήταν το πρόβλημα;', { required: true, maxlength: 100, pattern: '.*\\S.*', title: 'Γράψε το πρόβλημα' }), h('p.soft', null, 'Αν διαλέξεις κάποιο, ο μελετητής θα ασχοληθεί μαζί σου μέχρι να λυθεί.')),
+    !problem && reasons,
     !problem && h('fieldset', null, h('legend', null, 'Θέλει έγκριση από τον μελετητή;'), h('div.opts', null, radio('approval', 'no', 'Όχι'), radio('approval', 'yes', 'Ναι')), h('p.soft', null, 'Με «Ναι» φαίνεται «Σταμάτησε η δουλειά» μέχρι να απαντήσει.')),
     note && err(), h('button.main', { disabled: sending }, d.edit ? sending ? 'Αποθήκευση…' : 'Αποθήκευση αλλαγών' : sending ? 'Αποστολή…' : 'Αποστολή στον μελετητή')));
 }
@@ -489,12 +491,17 @@ function turnWork(id) {
   const all = openWorks(); if (!all.delete(id)) all.add(id);
   try { localStorage.setItem(openKey(me.id), JSON.stringify([...all])); } catch {}
 }
-function workRow(p, row) {
-  if (p.panels.length < 2) return h('li', null, row);
+function workRow(p, row, acts) { // acts: finish and delete, only for engineers
+  if (p.panels.length < 2) return acts ? h('li.work', null, row, acts) : h('li', null, row);
   const open = openWorks().has(p.id), id = 'wp-' + p.id;
   return h('li.work', null, row,
-    h('button.plain.tog', { type: 'button', id, 'aria-expanded': String(open), 'aria-label': 'Πίνακες: ' + p.name, onclick: () => { turnWork(p.id); render(id); } }),
+    h('button.plain.tog', { type: 'button', id, 'aria-expanded': String(open), 'aria-label': 'Πίνακες: ' + p.name, onclick: () => { turnWork(p.id); render(id); } }), acts,
     open && h('ul.lines', null, p.panels.map(x => { const d = p.details?.find(y => y.code === x), more = [d?.title, d?.order].filter(Boolean).join(' / '); return h('li.pline', null, h('span', null, x, more && h('small.soft', null, more))); })));
+}
+function workActs(p) {
+  const path = 'projects/' + p.id, text = p.done ? 'Τρέχει ξανά' : 'Ολοκλήρωση έργου';
+  return h('div.bar.acts', null, h('button.plain.bad', { type: 'button', 'aria-label': 'Διαγραφή: ' + p.name, onclick: () => askDelete(p, path) }, 'Διαγραφή'),
+    h('button.end' + (p.done ? '' : '.good'), { type: 'button', 'aria-label': text + ': ' + p.name, onclick: () => p.done ? change(path, { done: false }) : askFinish(p, path) }, text));
 }
 // what technicians and quality control read about a project, right in the list; only engineers open it, to change it
 function projectFacts(p) {
@@ -522,7 +529,7 @@ function projectsView() {
           h('p.soft', null, 'Μπορείς να επικολλήσεις πολλούς μαζί από Excel, στο πεδίο «Κωδικός».'),
           fileBox(plan, 'pr', plan.rows.map(x => x.code).filter(Boolean), x => { x.saved = true; render(); })), h('button.main', null, 'Δημιουργία έργου'))),
     h('ul.list', null, shown.map(p => workRow(p, !eng ? projectFacts(p) : h('button.row', { onclick: () => go('p-' + p.id) }, h('span', null, h('b', null, p.name), h('span', null, leadsLabel(p) + ': ' + leadNames(p)),
-      h('small.soft', null, [p.done && 'Ολοκληρώθηκε', p.panels.length === 1 ? '1 πίνακας' : `${p.panels.length} πίνακες`, p.techs.length ? 'Τεχνικοί: ' + p.techs.map(crewName).join(', ') : 'Κανένας τεχνικός ακόμα'].filter(Boolean).join('. '))))))),
+      h('small.soft', null, [p.done && 'Ολοκληρώθηκε', p.panels.length === 1 ? '1 πίνακας' : `${p.panels.length} πίνακες`, p.techs.length ? 'Τεχνικοί: ' + p.techs.map(crewName).join(', ') : 'Κανένας τεχνικός ακόμα'].filter(Boolean).join('. ')))), eng && workActs(p)))),
     !shown.length && h('div.card', null, h('h2', null, mine ? 'Δεν έχεις έργο που τρέχει' : 'Δεν τρέχει κάποιο έργο'), h('p.soft', null, mine && kept.length ? 'Εδώ εμφανίζονται τα έργα που συμμετέχεις. Όλα του τμήματος είναι στα «Συνολικά Έργα».' : eng ? 'Φτιάξε το πρώτο έργο πιο πάνω.' : 'Τα έργα που ανοίγει ο μελετητής εμφανίζονται εδώ.')),
     done > 0 && h('button', { onclick: () => { showDone = !showDone; render(); } }, showDone ? 'Απόκρυψη ολοκληρωμένων' : `Εμφάνιση ολοκληρωμένων (${done})`));
 }
@@ -548,25 +555,77 @@ function askDelete(p, path) {
     h('div.bar', null, h('button.bad', { onclick: () => { d.close(); change(path, {}, 'DELETE', () => go('projects')); } }, 'Ναι, διαγραφή'), h('button', { autofocus: true, onclick: () => d.close() }, 'Άκυρο')));
   document.body.append(d); d.showModal();
 }
+// changes to a project wait here, per project, until "save changes" is pressed
+const edits = new Map();
+const newEdit = p => ({ id: p.id, name: p.name, was: p.name, leads: {}, techs: {}, sets: {}, cuts: [], news: [], add: newPanel(), found: [], panel: null, fail: '', saved: false }); // leads, techs: true to add, false to remove; sets: panels being changed, by their code until now; panel: the open one
+const flip = (o, id, yes, there) => { if (yes === there) delete o[id]; else o[id] = yes; };
+const leftPanels = (p, e) => p.panels.filter(x => !e.cuts.includes(x));
+const panelCodes = (p, e) => [...leftPanels(p, e).map(x => e.sets[x]?.code || x), ...e.news.map(x => x.code)];
+// what has to be sent, each with what to forget once it is kept; what fails stays on the screen
+function projectJobs(p, e) {
+  const jobs = [], has = (list, id) => list.some(u => u.id === id);
+  if (e.name !== e.was) jobs.push([{ name: e.name }, () => { e.was = e.name; }]);
+  for (const yes of [true, false]) { // add first, a project always keeps one engineer
+    for (const id in e.leads) if (e.leads[id] === yes && has(p.leads, id) !== yes) jobs.push([yes ? { addLead: id } : { removeLead: id }, () => { delete e.leads[id]; }]);
+    for (const id in e.techs) if (e.techs[id] === yes && has(p.techs, id) !== yes) jobs.push([yes ? { addTech: id } : { removeTech: id }, () => { delete e.techs[id]; }]);
+  }
+  for (const x of e.cuts) if (p.panels.includes(x)) jobs.push([{ removePanel: x }, () => { e.cuts = e.cuts.filter(y => y !== x); }]);
+  for (const x of leftPanels(p, e)) {
+    const s = e.sets[x], d = p.details?.find(y => y.code === x);
+    if (s && (s.code !== x || s.title !== (d?.title || '') || s.order !== (d?.order || ''))) jobs.push([{ setPanel: { ...s, was: x } }, () => { delete e.sets[x]; if (e.panel === x) e.panel = null; }]);
+  }
+  for (const x of [...e.news, ...e.found.filter(y => y.saved)]) jobs.push([{ addPanel: { code: x.code, title: x.title, order: x.order } }, () => { e.news = e.news.filter(y => y !== x); e.found = e.found.filter(y => y !== x); }]);
+  return jobs;
+}
+function stagePanel(p, e) { // the new panel being typed joins the list
+  if (![...document.querySelectorAll('[id^=pe-add-]')].every(y => y.reportValidity())) return false;
+  const taken = [...panelCodes(p, e), ...e.found.filter(y => y.saved).map(y => y.code)].some(c => sameCode(c) === sameCode(e.add.code));
+  e.fail = taken ? 'Υπάρχει ήδη πίνακας με αυτόν τον κωδικό' : '';
+  if (!taken) { e.news.push(e.add); e.add = newPanel(); }
+  render('pe-add-code'); return !taken;
+}
+async function saveProject(p, path) {
+  const e = editing; if (busy) return;
+  if (![...document.querySelectorAll('#pe-name,.pline .prow input')].every(y => y.reportValidity())) return;
+  if ((e.add.code || e.add.title || e.add.order) && !stagePanel(p, e)) return;
+  const jobs = projectJobs(p, e); note = ''; e.saved = false;
+  await Promise.all(jobs.map(([body, after]) => change(path, body, 'POST', after)));
+  if (note) document.querySelector('.narrow>.err')?.scrollIntoView({ block: 'center' }); else { e.saved = jobs.length > 0; render(); }
+}
+function saveBar(p, path) {
+  const dirty = projectJobs(p, editing).length > 0;
+  return [h('div.bar', null, h('button.main', { type: 'button', onclick: () => saveProject(p, path) }, 'Αποθήκευση αλλαγών'), dirty && h('button.plain', { type: 'button', onclick: () => { edits.delete(p.id); editing = { id: '' }; note = ''; render(); } }, 'Ακύρωση αλλαγών')),
+    h('p.soft', { role: 'status' }, dirty ? 'Έχεις αλλαγές που δεν αποθηκεύτηκαν ακόμα.' : editing.saved ? 'Οι αλλαγές αποθηκεύτηκαν.' : 'Αποθηκεύει το όνομα, τους μελετητές, τους τεχνικούς και τους πίνακες.')];
+}
+// a list that looks like a button: the chosen technician joins the project when the changes are saved
+function addTech(p) {
+  const e = editing, there = id => p.techs.some(t => t.id === id), free = techs.filter(u => !(e.techs[u.id] ?? there(u.id)));
+  return h('select.addtech', { id: 'pe-tech', 'aria-label': 'Προσθήκη τεχνικού στο έργο', disabled: !free.length, onchange: ev => { const id = ev.target.value; if (!id) return; flip(e.techs, id, true, there(id)); render('pe-tech'); } },
+    h('option', { value: '' }, free.length ? 'Προσθήκη τεχνικού' : 'Έχουν μπει όλοι'), free.map(u => h('option', { value: u.id }, crewName(u))));
+}
 function projectView(p) {
   const eng = me.role === 'engineer', path = 'projects/' + p.id;
-  if (editing.id !== p.id) editing = { id: p.id, name: p.name, add: newPanel(), found: [], panel: null }; // panel: the one being changed, was: its code until now
-  const cross = (label, body) => eng && h('button.plain.bad', { 'aria-label': 'Αφαίρεση: ' + label, onclick: () => change(path, body) }, 'Αφαίρεση');
+  if (editing.id !== p.id) { editing = edits.get(p.id) || newEdit(p); edits.set(p.id, editing); }
+  const e = editing; if (e.name === e.was) e.name = e.was = p.name;
+  const cross = (label, drop) => eng && h('button.plain.bad', { type: 'button', 'aria-label': 'Αφαίρεση: ' + label, onclick: () => { drop(); render(); } }, 'Αφαίρεση');
+  const crew = [...p.techs.filter(t => e.techs[t.id] !== false), ...techs.filter(u => e.techs[u.id] && !p.techs.some(t => t.id === u.id))];
+  const leadsOn = [...p.leads.map(u => u.id).filter(id => e.leads[id] !== false), ...Object.keys(e.leads).filter(id => e.leads[id])];
+  const panels = leftPanels(p, e);
   return h('section.narrow', null, h('div', null, h('button.plain', { onclick: () => go('projects') }, '‹ Έργα')), h('h1', null, p.name), p.done && h('p.soft', null, 'Ολοκληρώθηκε ' + time(p.done)), note && err(),
-    eng && h('form.card', { onsubmit: e => { e.preventDefault(); change(path, { name: editing.name }); } }, entry(editing, 'name', 'pe-name', 'Όνομα έργου', { required: true, maxlength: 80 }), h('div.bar', null, h('button', null, 'Αποθήκευση ονόματος'),
-      h('button.plain.bad', { type: 'button', onclick: () => askDelete(p, path) }, 'Διαγραφή'), h('button.end' + (p.done ? '' : '.good'), { type: 'button', onclick: () => p.done ? change(path, { done: false }) : askFinish(p, path) }, p.done ? 'Τρέχει ξανά' : 'Ολοκλήρωση έργου'))),
+    eng && h('form.card', { onsubmit: ev => { ev.preventDefault(); saveProject(p, path); } }, entry(e, 'name', 'pe-name', 'Όνομα έργου', { required: true, maxlength: 80 }), saveBar(p, path)),
     h('div.card', null, h('h2', null, 'Υπεύθυνοι'),
-      eng ? leadBoxes('pe-lead', [...leads, ...p.leads.filter(u => !leads.some(l => l.id === u.id))], p.leads.map(u => u.id), (id, yes) => change(path, yes ? { addLead: id } : { removeLead: id })) : h('dl', null, h('div', null, h('dt', null, leadsLabel(p)), h('dd', null, leadNames(p)))),
-      h('div', null, h('b', null, 'Υπεύθυνοι τεχνικοί'), p.techs.length ? h('ul.lines', null, p.techs.map(t => h('li', null, h('span', null, crewName(t), h('small.soft', null, ' από ' + time(t.at))), cross(t.name, { removeTech: t.id })))) : null,
-        h('p.soft', null, 'Κάθε τεχνικός μπαίνει εδώ αυτόματα μόλις κάνει κάτι στο έργο.'))),
-    h('div.card', null, h('h2', null, `Πίνακες (${p.panels.length})`), p.panels.length > 0 && h('ul.lines', null, p.panels.map((x, i) => {
-      const d = p.details?.find(y => y.code === x), open = eng && editing.panel?.was === x;
-      return h('li.pline', null, h('span', null, x, h('small.soft', null, [d?.title, d?.order].filter(Boolean).join(' / ') || (eng ? 'Χωρίς όνομα και τεχνική εντολή' : ''))),
-        eng && h('button.plain', { 'aria-expanded': String(open), 'aria-label': 'Αλλαγή: ' + x, onclick: () => { editing.panel = open ? null : { was: x, code: x, title: d?.title || '', order: d?.order || '' }; render(open ? null : `ps-${i}-code`); } }, 'Αλλαγή'), cross(x, { removePanel: x }),
-        open && h('form.prow', { onsubmit: e => { e.preventDefault(); change(path, { setPanel: editing.panel }, 'POST', () => { editing.panel = null; }); } }, panelFields(editing.panel, 'ps-' + i, { required: true }), h('p.soft', null, 'Ο νέος κωδικός μπαίνει και στις αναφορές, τις εργασίες και τα υλικά του πίνακα.'), h('button.main', null, 'Αποθήκευση')));
-    })),
-      eng && h('form.prow', { onsubmit: e => { e.preventDefault(); change(path, { addPanel: editing.add }, 'POST', () => { editing.add = newPanel(); }).then(() => document.getElementById('pe-add-code')?.focus()); } }, h('b', null, 'Νέος πίνακας'), panelFields(editing.add, 'pe-add', { required: true }), h('button.main', null, 'Προσθήκη')),
-      eng && fileBox(editing, 'pe', p.panels, x => change(path, { addPanel: { code: x.code, title: x.title, order: x.order } }, 'POST', () => { editing.found = editing.found.filter(y => y !== x); }).then(() => { if (note && editing.found.includes(x)) { x.fail = note; note = ''; render(); } }))));
+      eng ? leadBoxes('pe-lead', [...leads, ...p.leads.filter(u => !leads.some(l => l.id === u.id))], leadsOn, (id, yes) => { flip(e.leads, id, yes, p.leads.some(u => u.id === id)); render('pe-lead-' + id); }) : h('dl', null, h('div', null, h('dt', null, leadsLabel(p)), h('dd', null, leadNames(p)))),
+      h('div', null, h('div.bar', null, h('b', null, 'Υπεύθυνοι τεχνικοί'), eng && addTech(p)), crew.length ? h('ul.lines', null, crew.map(t => h('li', null, h('span', null, crewName(t), h('small.soft', null, t.at ? ' από ' + time(t.at) : ' δεν έχει αποθηκευτεί ακόμα')), cross(t.name, () => flip(e.techs, t.id, false, p.techs.some(u => u.id === t.id)))))) : null,
+        h('p.soft', null, 'Κάθε τεχνικός μπαίνει εδώ αυτόματα μόλις κάνει κάτι στο έργο.' + (eng ? ' Μπορείς και να τον προσθέσεις εσύ.' : '')))),
+    h('div.card', null, h('h2', null, `Πίνακες (${panels.length + e.news.length})`), panels.length + e.news.length > 0 && h('ul.lines', null, panels.map((x, i) => {
+      const was = p.details?.find(y => y.code === x), d = e.sets[x] || was, open = eng && e.panel === x;
+      return h('li.pline', null, h('span', null, e.sets[x]?.code || x, h('small.soft', null, [d?.title, d?.order].filter(Boolean).join(' / ') || (eng ? 'Χωρίς όνομα και τεχνική εντολή' : ''))),
+        eng && h('button.plain', { 'aria-expanded': String(open), 'aria-label': 'Αλλαγή: ' + x, onclick: () => { e.panel = open ? null : x; if (!open) e.sets[x] ||= { code: x, title: was?.title || '', order: was?.order || '' }; render(open ? null : `ps-${i}-code`); } }, 'Αλλαγή'), cross(x, () => { e.cuts.push(x); delete e.sets[x]; if (open) e.panel = null; }),
+        open && h('form.prow', { onsubmit: ev => { ev.preventDefault(); e.panel = null; render(); } }, panelFields(e.sets[x], 'ps-' + i, { required: true }), h('p.soft', null, 'Ο νέος κωδικός μπαίνει και στις αναφορές, τις εργασίες και τα υλικά του πίνακα.'), h('button', null, 'Εντάξει')));
+    }), e.news.map(x => h('li.pline', null, h('span', null, x.code, h('small.soft', null, [x.title, x.order, 'δεν έχει αποθηκευτεί ακόμα'].filter(Boolean).join(' / '))), cross(x.code, () => { e.news = e.news.filter(y => y !== x); })))),
+      eng && h('form.prow', { onsubmit: ev => { ev.preventDefault(); stagePanel(p, e); } }, h('b', null, 'Νέος πίνακας'), panelFields(e.add, 'pe-add', { required: true }), e.fail && h('p.err', { role: 'alert' }, e.fail), h('button', null, 'Προσθήκη')),
+      eng && fileBox(e, 'pe', panelCodes(p, e), x => { x.saved = true; render(); })),
+    eng && h('div.card', null, saveBar(p, path)));
 }
 
 const entry = (obj, key, id, label, props) => h('label.f', { for: id }, label, h('input', { id, value: obj[key], autocomplete: 'off', oninput: e => { obj[key] = e.target.value; }, ...props }));
@@ -881,7 +940,7 @@ const legal = () => h('footer', null, '© 2026 Panagiotis Samaras, Power Distrib
 // signing out leaves nothing half-done behind: no unsent report, task, material, project or message, and no open lists or searches
 async function forgetAll(id) {
   unfoldedOf = ''; try { localStorage.removeItem(openKey(id)); } catch {}
-  clearTimeout(saving); draft = fixing = null; task = newTask(); material = newMaterial(); plan = null; editing = { id: '' }; moving = {}; typed = {}; conv = null;
+  clearTimeout(saving); draft = fixing = null; task = newTask(); material = newMaterial(); plan = null; editing = { id: '' }; edits.clear(); moving = {}; typed = {}; conv = null;
   for (const k in replies) delete replies[k];
   for (const k in answers) delete answers[k];
   phone = null; phoneSaved = false; pass = newPass(); own = newOwn(); note = welcome = query = ''; filter = 'main'; freshCode = confirmDelete = null;
@@ -923,7 +982,7 @@ function render(focusId) {
   if (focusId) { const el = document.getElementById(focusId); el?.focus(); if (caret != null && el?.type !== 'radio') try { el.setSelectionRange(caret, caret); } catch {} }
 }
 document.addEventListener('touchstart', () => {}, { passive: true }); // lets iPhones show a button being pressed
-addEventListener('hashchange', () => { note = ''; confirmDelete = null; showDone = false; phone = null; phoneSaved = false; pass = newPass(); own = newOwn(); if (location.hash !== '#people') freshCode = null; else if (me) loadPeople(); if (me && location.hash !== '#new') refresh(); render(); });
+addEventListener('hashchange', () => { note = ''; editing.saved = false; confirmDelete = null; showDone = false; phone = null; phoneSaved = false; pass = newPass(); own = newOwn(); if (location.hash !== '#people') freshCode = null; else if (me) loadPeople(); if (me && location.hash !== '#new') refresh(); render(); });
 
 async function refresh() {
   if (!me || me.choose || document.hidden) return;

@@ -584,7 +584,7 @@ async function api(req, res, url) {
       if (!own) throw new Stop(403, 'Δεν είναι δική σου αναφορά');
       if (!['info', 'pending'].includes(r.status)) throw new Stop(409, 'Η αναφορά έχει ήδη απαντηθεί');
       const { projectId, ...rest } = r, n = goodReport(b, engineer), photos = jpegs(b.photos), at = Date.now();
-      const next = { ...rest, ...n, tag: r.tag, photos: photos.length, edited: at, status: needsHelp(n) ? 'pending' : 'info', history: [...r.history, { comment: 'Διόρθωσε την αναφορά.', name: user.name, at }] };
+      const next = { ...rest, ...n, tag: r.tag, was: r.was, photos: photos.length, edited: at, status: needsHelp(n) ? 'pending' : 'info', history: [...r.history, { comment: 'Διόρθωσε την αναφορά.', name: user.name, at }] };
       photos.forEach((x, i) => save(path.join(DATA, r.dir, `photo-${i + 1}.jpg`), x));
       saveReport(next); reports.set(r.number, next);
       for (let i = photos.length + 1; i <= r.photos; i++) try { fs.rmSync(path.join(DATA, r.dir, `photo-${i}.jpg`), { force: true }); } catch (e) { console.error('Photo not removed: ' + e.message); }
@@ -852,6 +852,11 @@ async function api(req, res, url) {
         }
       }
       if ('removePanel' in b) { next.panels = x.panels.filter(y => y !== b.removePanel); next.details = (x.details || []).filter(y => y.code !== b.removePanel); }
+      if ('addTech' in b) {
+        const t = users.find(u => u.id === b.addTech && u.role !== 'engineer' && !u.pending);
+        if (!t) throw new Stop(400, 'Διάλεξε τεχνικό');
+        if (!x.techs.some(y => y.id === t.id)) next.techs = [...x.techs, { id: t.id, name: t.name, at: Date.now() }];
+      }
       if ('removeTech' in b) next.techs = x.techs.filter(y => y.id !== b.removeTech);
       if ('done' in b) { if (b.done) next.done = Date.now(); else { goodName(x.name); delete next.done; } }
       saveProject(from, next);

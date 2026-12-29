@@ -469,7 +469,7 @@ function requestReports(q, eng) {
   const list = reports.filter(x => q.reports.includes(x.number)).sort((a, b) => a.number - b.number);
   return (eng ? list.slice(-1) : list).map(r => {
     const edit = !eng && r.by.id === me.id && ['info', 'pending'].includes(r.status);
-    return h('button', { onclick: () => edit ? openFix(r.number) : go('r-' + r.number) }, (edit ? 'Επεξεργασία' : 'Αναφορά') + (!eng && list.length > 1 ? ' #' + r.number : ''));
+    return h('button', { onclick: () => edit ? openFix(r.number) : go('r-' + r.number) }, (edit ? 'Επεξεργασία' : 'Δες την αναφορά') + (!eng && list.length > 1 ? ' #' + r.number : ''));
   });
 }
 function requestCards(eng) {
@@ -500,8 +500,8 @@ function workRow(p, row, acts) { // acts: finish and delete, only for engineers
 }
 function workActs(p) {
   const path = 'projects/' + p.id, text = p.done ? 'Τρέχει ξανά' : 'Ολοκλήρωση έργου';
-  return h('div.bar.acts', null, h('button.plain.bad', { type: 'button', 'aria-label': 'Διαγραφή: ' + p.name, onclick: () => askDelete(p, path) }, 'Διαγραφή'),
-    h('button.end' + (p.done ? '' : '.good'), { type: 'button', 'aria-label': text + ': ' + p.name, onclick: () => p.done ? change(path, { done: false }) : askFinish(p, path) }, text));
+  return h('div.bar.acts', null, h('button.end' + (p.done ? '' : '.good'), { type: 'button', 'aria-label': text + ': ' + p.name, onclick: () => p.done ? change(path, { done: false }) : askFinish(p, path) }, text),
+    h('button.plain.bad', { type: 'button', 'aria-label': 'Διαγραφή: ' + p.name, onclick: () => askDelete(p, path) }, 'Διαγραφή'));
 }
 // what technicians and quality control read about a project, right in the list; only engineers open it, to change it
 function projectFacts(p) {

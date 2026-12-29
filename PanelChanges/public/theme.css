@@ -70,7 +70,9 @@ dialog.ask .bad:not(:disabled):hover{background:color-mix(in srgb,var(--no) 86%,
 .work .tog{flex:none;display:flex;align-items:center;justify-content:center;min-width:56px;padding:8px 16px}
 .work .tog::after{content:"";width:10px;height:10px;margin-bottom:5px;border:solid;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}.work .tog[aria-expanded=true]::after{transform:rotate(-135deg);margin-bottom:-6px}
 .work .lines{flex:1 1 100%;padding:0 14px 4px;border-top:1px solid var(--line)}.work .lines li:last-child{border:0}
-.work .acts{flex:1 1 100%;padding:0 14px 12px}
+.work .acts{flex:1 1 100%;padding:0 14px 12px}.work .acts>.end{margin-left:0}
+/* delete stands apart, at the right edge */
+.work .acts>.bad,.asks .bar>.bad{margin-left:auto}.asks .pline>.bar{flex:1 1 100%}
 .facts{flex:1 1 0;display:grid;gap:12px;padding:14px;background:var(--card);border-radius:8px;overflow-wrap:anywhere}
 /* sign out, in red */
 header .out{background:#c4231c;color:#fff;margin-left:6px}

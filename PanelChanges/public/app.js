@@ -132,7 +132,7 @@ const NAME_KEY = 'last-name'; // only the name, for when the sign-in itself is n
 const keepName = name => { try { if (name) localStorage.setItem(NAME_KEY, name); } catch {} };
 const lastName = () => { try { return localStorage.getItem(NAME_KEY) || ''; } catch { return ''; } };
 const keepCred = name => { cred = { ...newCred(), name: name || lastName(), password: name ? DOTS : '', kept: !!name }; };
-let auth = 'login', cred = newCred(), welcome = '', needSetup = false, trial = !!DEMO, beta = false, showPassword = false;
+let auth = 'login', cred = newCred(), welcome = '', needSetup = false, trial = !!DEMO, showPassword = false;
 const passwordField = (id, label, auto) => {
   const input = h('input', { id, type: showPassword ? 'text' : 'password', autocomplete: auto, autocapitalize: 'none', spellcheck: 'false', required: true, maxlength: 200, minlength: auto === 'new-password' ? 8 : null, value: cred.password, oninput: e => { cred.password = e.target.value; cred.kept = false; show.hidden = false; } });
   input.addEventListener('beforeinput', () => { if (cred.kept) { forget(); input.value = ''; } });
@@ -178,7 +178,7 @@ function loginView() {
     h('button.new', { type: 'button', onclick: () => turn(isNew || forgot ? 'login' : 'signup') }, isNew ? 'Έχω ήδη προφίλ' : forgot ? 'Επιστροφή στη σύνδεση' : 'Νέος χρήστης'),
     !isNew && !forgot && h('button.plain', { type: 'button', onclick: () => turn('forgot') }, 'Ξέχασα τον κωδικό'),
     !isNew && !forgot && h('div.soft.purpose', null, h('p', null, 'Σκοπός της εφαρμογής είναι η διευκόλυνση των τεχνικών και μελετητών για την γρηγορότερη και ευκολότερη επίλυση των προβλημάτων.', h('br'), 'Παρακαλώ χρησιμοποιήστε την για κάθε αλλαγή ή πρόβλημα που συναντάτε, όσο μικρό κι αν είναι, ώστε να βρίσκουμε τη λύση μαζί.')),
-    trial && !isNew && !forgot && h('div.card', null, h('h2', null, beta ? 'Έκδοση beta, για δοκιμή' : 'Για τη δοκιμή'), h('p.soft', null, 'Μπες κατευθείαν με έτοιμο λογαριασμό. Μη γράψεις εδώ πραγματικό κωδικό σου.' + (beta ? ' Ό,τι στέλνεις το βλέπουν όλοι όσοι δοκιμάζουν, γι’ αυτό μη βάλεις πραγματικά στοιχεία.' : '')),
+    trial && !isNew && !forgot && h('div.card', null, h('h2', null, 'Για τη δοκιμή'), h('p.soft', null, 'Μπες κατευθείαν με έτοιμο λογαριασμό. Μη γράψεις εδώ πραγματικό κωδικό σου.'),
       h('div.bar', null, ...(DEMO ? ['g', 'e'] : ['g', 'q', 'e']).map(id => h('button', { type: 'button', onclick: async () => { note = welcome = ''; filter = 'main'; try { if (DEMO) DEMO.enter(id); else await api('trial', { role: { g: 'technician', q: 'quality', e: 'engineer' }[id] }); await enter(); } catch (x) { note = x.message; render(); } } }, { g: 'Ως τεχνικός', q: 'Ως μηχανικός ελέγχου ποιότητας', e: 'Ως μελετητής' }[id])))),
     !installed && /Android|iPhone|iPad/.test(navigator.userAgent) && !DEMO && installHelp()));
 }
@@ -1411,7 +1411,7 @@ async function start() {
   loaded = false;
   try { me = await api('me'); note = ''; }
   catch (e) { if (e.status !== 401) { app.replaceChildren(h('main', null, h('div.narrow', null, h('h1', null, 'SABO Panel Reports System'), h('p', null, e.message), h('button.main', { onclick: start }, 'Δοκίμασε ξανά'))), legal()); return; } me = null; }
-  if (!me) { try { const s = await api('setup'); needSetup = s.setup; if (!DEMO) { trial = !!s.trial; beta = !!s.beta; } if (needSetup) auth = 'signup'; else if (!cred.name && !cred.password) keepCred(s.kept); } catch {} }
+  if (!me) { try { const s = await api('setup'); needSetup = s.setup; if (!DEMO) trial = !!s.trial; if (needSetup) auth = 'signup'; else if (!cred.name && !cred.password) keepCred(s.kept); } catch {} }
   if (me && !DEMO) trial = !!me.trial;
   if (me && !me.choose) { draft ||= await loadDraft(); try { reports = await api('reports'); await loadLists(); loaded = true; } catch (e) { note = e.message; } if (location.hash === '#people') loadPeople(); checkPush().then(() => { if (pushOn && !location.hash) render(); }).catch(() => {}); }
   render();

@@ -137,7 +137,11 @@ function loadList(name) {
   catch (e) { console.error('\nCould not read ' + f + ': ' + e.message + '\nRestore an older version of this file from OneDrive and start again.\n'); process.exit(1); }
 }
 const saveList = (name, v) => save(path.join(DATA, name), JSON.stringify(v, null, 1));
-let tasks = loadList('checklist.json');       // {id,panel,text,by,at,done?:{name,at}}
+let tasks = loadList('checklist.json');       // {id,panel,cat?,text,by,at,done?:{name,at}}
+// the general categories of a task, by the key saved with it; the same list, in order, is in public/app.js (CATS)
+const TASK_CATS = { general: 'Γενική εργασία', draw: 'Έκδοση σχεδίων τελευταίας έκδοσης', order: 'Παραγγελία υλικών', mech: 'Μηχανολογική συναρμολόγηση', wire: 'Καλωδίωση πίνακα', mark: 'Σήμανση σε υλικά, καλώδια, μετώπες, ετικέτα CE',
+  pending: 'Εκκρεμότητες πίνακα (εργασία, υλικά κ.λπ.)', clean: 'Καθαρισμός πίνακα', test: 'Ποιοτικός έλεγχος, δοκιμές και πιστοποιητικά έγγραφα', asmade: 'Ενημέρωση σχεδίων με τις αλλαγές που έγιναν', print: 'Εκτύπωση σχεδίων', ship: 'Συσκευασία και έγγραφα παράδοσης', other: '' };
+const taskName = t => [Object.hasOwn(TASK_CATS, t.cat || '') && TASK_CATS[t.cat], t.text].filter(Boolean).join(': ');
 let materials = loadList('materials.json');   // {id,name,qty,panel,by,at,status,replacement,history}
 let projects = loadList('projects.json')      // earlier projects had one engineer, in lead
   .map(({ lead, ...p }) => ({ ...p, leads: p.leads || [lead] })); // {id,name,panels:[code],details:[{code,title,order}],leads:[{id,name}],techs:[{id,name,at}],at,done?}
@@ -736,21 +740,42 @@ async function api(req, res, url) {
     // engineers see everything and the history; the others what they added or were given, and for a few minutes what they just ticked, to undo a slip
     const mine = t => engineer || t.byId === user.id || crewOf(t).some(x => x.id === user.id), slip = t => t.done.id === user.id && Date.now() - t.done.at < 10 * 60e3;
     if (GET) return engineer ? tasks : tasks.filter(t => t.done ? slip(t) : mine(t)).map(({ history, ...t }) => t);
-    const technician = id => { const u = users.find(x => x.id === id && x.role !== 'engineer' && !x.pending); if (!u) throw new Stop(400, 'Διάλεξε τεχνικό'); return { id: u.id, name: u.name }; };
+    const technician = id => { const u = users.find(x => x.id === id && !x.pending); if (!u) throw new Stop(400, 'Διάλεξε κάποιον από τη λίστα'); return { id: u.id, name: u.name }; };
     const tell = (t, before = []) => notify(crewOf(t).map(x => x.id).filter(i => i !== user.id && !before.includes(i)), { // only those it was given to just now
-      title: 'Σου ανατέθηκε εργασία' + (t.panel ? ': ' + panelName(t) : ''), body: user.name + ': ' + t.text.slice(0, 140), to: 'tasks', tag: 'task-' + t.id });
+      title: 'Σου ανατέθηκε εργασία' + (t.panel ? ': ' + panelName(t) : ''), body: user.name + ': ' + taskName(t).slice(0, 140), to: 'tasks', tag: 'task-' + t.id });
     const event = (what, more) => ({ what, name: user.name, at: Date.now(), ...more }), names = list => list.map(x => x.name).join(', ');
-    const b = await readBody(req, 50000), t = p[1] && tasks.find(x => x.id === p[1]);
-    if (POST && !p[1]) {
-      const id = str(b.id, 40), text = str(b.text, 300);
+    const b = await readBody(req, 300000), t = p[1] && tasks.find(x => x.id === p[1]);
+    const goodCat = (cat, text) => { // a category says enough by itself, except the general one and "other"
+      if (cat && !Object.hasOwn(TASK_CATS, cat)) throw new Stop(400, 'Διάλεξε κατηγορία');
+      if (!text && ['', 'general', 'other'].includes(cat)) throw new Stop(400, 'Γράψε τι πρέπει να γίνει');
+      return cat;
+    };
+    const fresh = b => { // a new task from what was sent
+      const id = str(b.id, 40), text = str(b.text, 300), cat = goodCat(str(b.cat, 20), text);
       if (!/^[0-9a-f]{32}$/.test(id)) throw new Stop(400, 'Λάθος δεδομένα');
-      if (!text) throw new Stop(400, 'Γράψε τι πρέπει να γίνει');
-      if (!tasks.some(x => x.id === id)) { // a retry must not add it twice
-        const crew = [...new Set(Array.isArray(b.team) ? b.team : b.to ? [b.to] : [])].map(technician); // to: a phone that has not updated yet
-        if (!crew.length && !engineer) crew.push({ id: user.id, name: user.name });
-        const t = { id, ...place(b), text, by: user.name, byId: user.id, at: Date.now(), ...(crew.length && { to: crew[0] }), ...(crew.length > 1 && { team: crew }),
-          history: [event('add'), ...(crew.some(x => x.id !== user.id) ? [event('assign', { to: names(crew) })] : [])] }, next = [...tasks, t];
-        saveList('checklist.json', next); tasks = next; present(user, t.projectId); tell(t); log(user, 'Νέα εργασία' + (crew.length ? ' για ' + names(crew) : ''), t, text);
+      const crew = [...new Set(Array.isArray(b.team) ? b.team : b.to ? [b.to] : [])].map(technician); // to: a phone that has not updated yet
+      if (!crew.length && !engineer) crew.push({ id: user.id, name: user.name });
+      return { id, ...place(b), ...(cat && { cat }), text, by: user.name, byId: user.id, at: Date.now(), ...(crew.length && { to: crew[0] }), ...(crew.length > 1 && { team: crew }),
+        history: [event('add'), ...(crew.some(x => x.id !== user.id) ? [event('assign', { to: names(crew) })] : [])] };
+    };
+    if (POST && p[1] === 'many') { // the whole list of one or more panels, all or none; each person is told once
+      onlyEngineer();
+      const list = (Array.isArray(b.tasks) ? b.tasks : []).slice(0, 500).map(fresh).filter((x, i, all) => !tasks.some(y => y.id === x.id) && all.findIndex(y => y.id === x.id) === i);
+      if (!list.length) return { ok: true };
+      const next = [...tasks, ...list]; saveList('checklist.json', next); tasks = next;
+      for (const u of new Map(list.flatMap(crewOf).map(x => [x.id, x])).values()) {
+        const his = list.filter(x => crewOf(x).some(y => y.id === u.id)), person = users.find(x => x.id === u.id);
+        for (const id of new Set(his.map(x => x.projectId))) if (person) present(person, id);
+        if (u.id !== user.id) notify([u.id], { title: his.length === 1 ? 'Σου ανατέθηκε εργασία' : `Σου ανατέθηκαν ${his.length} εργασίες`, body: user.name + ': ' + [...new Set(his.map(panelName))].join(', ').slice(0, 140), to: 'tasks', tag: 'tasks-' + his[0].id });
+      }
+      for (const x of list) log(user, 'Νέα εργασία' + (crewOf(x).length ? ' για ' + names(crewOf(x)) : ''), x, taskName(x));
+      return { ok: true };
+    }
+    if (POST && !p[1]) {
+      const t = fresh(b), crew = crewOf(t);
+      if (!tasks.some(x => x.id === t.id)) { // a retry must not add it twice
+        const next = [...tasks, t];
+        saveList('checklist.json', next); tasks = next; present(user, t.projectId); tell(t); log(user, 'Νέα εργασία' + (crew.length ? ' για ' + names(crew) : ''), t, taskName(t));
       }
       return { ok: true };
     }
@@ -768,21 +793,21 @@ async function api(req, res, url) {
       if (!t.team && t.to?.id === to.id) return { ok: true };
       const { team, ...rest } = t, had = crewOf(t);
       const given = { ...rest, to, history: [...(t.history || [{ what: 'add', name: t.by, at: t.at }]), event('assign', { ...(t.to && { from: had.map(x => x.name).join(', ') }), to: to.name })] };
-      next = tasks.map(x => x === t ? given : x); saveList('checklist.json', next); tasks = next; tell(given, had.map(x => x.id)); log(user, 'Ανέθεσε εργασία σε ' + to.name, t, t.text);
+      next = tasks.map(x => x === t ? given : x); saveList('checklist.json', next); tasks = next; tell(given, had.map(x => x.id)); log(user, 'Ανέθεσε εργασία σε ' + to.name, t, taskName(t));
       return { ok: true };
     } else if (POST && p[2] === 'edit') { // the text and the technicians, by anyone who sees the task
       if (!mine(t)) throw new Stop(403, 'Δεν επιτρέπεται');
       if (t.done) throw new Stop(400, 'Η εργασία έχει ήδη γίνει');
-      const text = str(b.text, 300), had = crewOf(t);
-      if (!text) throw new Stop(400, 'Γράψε τι πρέπει να γίνει');
+      const text = str(b.text, 300), had = crewOf(t), cat = goodCat(b.cat === undefined ? t.cat || '' : str(b.cat, 20), text); // without cat: a phone that has not updated yet
+      const changed = text !== t.text || (cat || 'other') !== (t.cat || 'other');
       const crew = [...new Set(Array.isArray(b.team) ? b.team : [])].map(i => had.find(x => x.id === i) || technician(i));
       const other = crew.length !== had.length || crew.some(x => !had.some(y => y.id === x.id));
-      if (text === t.text && !other) return { ok: true };
+      if (!changed && !other) return { ok: true };
       const { to, team, ...rest } = t;
-      const fixed = { ...rest, text, ...(crew.length && { to: crew[0] }), ...(crew.length > 1 && { team: crew }), history: [...(t.history || [{ what: 'add', name: t.by, at: t.at }]),
-        ...(text !== t.text ? [event('edit', { from: t.text })] : []), ...(other ? [event('team', { to: crew.map(x => x.name).join(', ') })] : [])] };
+      const fixed = { ...rest, ...(cat && { cat }), text, ...(crew.length && { to: crew[0] }), ...(crew.length > 1 && { team: crew }), history: [...(t.history || [{ what: 'add', name: t.by, at: t.at }]),
+        ...(changed ? [event('edit', { from: t.text, ...(t.cat && { cat: t.cat }) })] : []), ...(other ? [event('team', { to: crew.map(x => x.name).join(', ') })] : [])] };
       next = tasks.map(x => x === t ? fixed : x); saveList('checklist.json', next); tasks = next; tell(fixed, had.map(x => x.id));
-      log(user, 'Άλλαξε εργασία' + (other ? ', τεχνικοί: ' + (names(crew) || 'κανένας') : ''), t, text + (text !== t.text ? ' (πριν: ' + t.text + ')' : ''));
+      log(user, 'Άλλαξε εργασία' + (other ? ', υπεύθυνοι: ' + (names(crew) || 'κανένας') : ''), t, taskName(fixed) + (changed ? ' (πριν: ' + taskName(t) + ')' : ''));
       return { ok: true };
     } else if (req.method === 'DELETE') { // anyone who sees an open task removes it; what is done stays in the history
       if (t.done) throw new Stop(403, 'Έχει γίνει και μένει στο ιστορικό');
@@ -791,11 +816,11 @@ async function api(req, res, url) {
     }
     else throw new Stop(404, 'Δεν βρέθηκε');
     saveList('checklist.json', next); tasks = next;
-    log(user, p[2] !== 'done' ? 'Διέγραψε εργασία' : b.done ? 'Έγινε η εργασία' : 'Η εργασία δεν έγινε τελικά', t, t.text);
+    log(user, p[2] !== 'done' ? 'Διέγραψε εργασία' : b.done ? 'Έγινε η εργασία' : 'Η εργασία δεν έγινε τελικά', t, taskName(t));
     if (p[2] === 'done' && b.done) {
       present(user, t.projectId);
       notify([...new Set([...responsible(t.projectId), t.byId, ...crewOf(t).map(x => x.id)])].filter(id => id && id !== user.id), { // its engineers, who added it and the others it was given to
-        title: 'Ολοκληρώθηκε εργασία' + (t.panel ? ': ' + panelName(t) : ''), body: user.name + ': ' + t.text.slice(0, 140), to: 'tasks', tag: 'task-' + t.id });
+        title: 'Ολοκληρώθηκε εργασία' + (t.panel ? ': ' + panelName(t) : ''), body: user.name + ': ' + taskName(t).slice(0, 140), to: 'tasks', tag: 'task-' + t.id });
     }
     return { ok: true };
   }
@@ -879,7 +904,8 @@ async function api(req, res, url) {
     saveList('reasons.json', next); reasons = next;
     return reasons;
   }
-  if (p[0] === 'technicians' && GET) return users.filter(u => u.role !== 'engineer' && !u.pending).map(u => ({ id: u.id, name: u.name, role: u.role })); // whom a task can be given to
+  if (p[0] === 'crew' && GET) return users.filter(u => !u.pending).map(u => ({ id: u.id, name: u.name, role: u.role })); // whom a task can be given to
+  if (p[0] === 'technicians' && GET) return users.filter(u => u.role !== 'engineer' && !u.pending).map(u => ({ id: u.id, name: u.name, role: u.role })); // who can be put in a project
   if (p[0] === 'leads' && GET) { onlyEngineer(); return users.filter(u => u.role === 'engineer' && !u.pending).map(u => ({ id: u.id, name: u.name })); }
   if (p[0] === 'chat') { // one room for all engineers, and one for each pair of people; engineers and technicians write to everyone, quality control to everyone except each other
     const others = users.filter(u => !u.pending && u.id !== user.id && (user.role !== 'quality' || u.role !== 'quality'));

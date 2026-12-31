@@ -237,3 +237,9 @@ main .head h1{font-size:23px;line-height:1.2}
 .work:has(>.acts)>.row{padding-bottom:6px;box-shadow:none}.work .acts{padding-top:4px}@media(min-width:621px){.work{--edge:33px}}
 /* as moved by hand on a computer: finish stands at the left of a project's card */
 @media(min-width:621px){.work .acts{padding-block:9.2px}.work .acts>.end{grid-column:1;justify-self:start}}
+/* a task: its general category, and under it what the person wrote */
+.what2{display:grid;gap:1px}.what2 b{font-weight:700}
+.checks .taskform label.f{display:grid;gap:6px;min-height:0;padding:0}
+/* the whole list of a panel at once; its three people stand on one line, under each other on phones */
+@media(min-width:561px){.two.doers{grid-template-columns:repeat(3,minmax(0,1fr))}.doers select{text-overflow:ellipsis}}
+.setlist{display:grid}.setlist label{display:flex;gap:12px;align-items:center;min-height:52px;padding:7px 0;border-top:1px solid var(--line);cursor:pointer}.setlist label:first-child{border:0}.setlist input:not([type=radio]){width:28px;height:28px;min-height:0;flex:none;margin:0;accent-color:#17864a}.setlist span{display:grid}

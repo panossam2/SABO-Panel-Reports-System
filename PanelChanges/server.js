@@ -16,13 +16,14 @@ try {
 const expand = s => s.replace(/%([^%]+)%/g, (all, n) => process.env[n] || all);
 const oneDrive = process.env.OneDriveCommercial || process.env.OneDrive;
 // --trial, for the developer: sign-in without a password, for this PC only and with its own data, never the real reports
-// --beta: the same with examples, for others to try the app (see beta.js); --beta --reset starts it over
+// --beta: the same with a copy of the real app's projects and reports, for others to try the app (see beta.js); --beta --reset copies them again
 const BETA = process.argv.includes('--beta'), TRIAL = BETA || process.argv.includes('--trial'), trialDir = path.join(__dirname, BETA ? 'beta' : 'trial');
 if (BETA && process.argv.includes('--reset')) fs.rmSync(trialDir, { recursive: true, force: true });
 if (TRIAL) fs.mkdirSync(trialDir, { recursive: true });
-const DATA = path.resolve(expand(process.env.DATA_FOLDER || (TRIAL ? path.join(trialDir, 'data') : settings.data_folder) ||
+const dataOf = trial => path.resolve(expand(process.env.DATA_FOLDER || (trial ? path.join(trialDir, 'data') : settings.data_folder) ||
   (oneDrive ? path.join(oneDrive, 'SABO Panel Reports System') : path.join(__dirname, 'data'))));
-const PRIVATE = path.resolve(process.env.PRIVATE_FOLDER || (TRIAL ? path.join(trialDir, 'private') : path.join(__dirname, 'private')));
+const privateOf = trial => path.resolve(process.env.PRIVATE_FOLDER || (trial ? path.join(trialDir, 'private') : path.join(__dirname, 'private')));
+const DATA = BETA ? path.join(trialDir, 'data') : dataOf(TRIAL), PRIVATE = BETA ? path.join(trialDir, 'private') : privateOf(TRIAL); // the beta never writes in the real folders
 const PORT = Number(process.env.PORT || Number(settings.port || 3000) + (BETA ? 2 : TRIAL ? 1 : 0));
 const HOST = TRIAL ? '127.0.0.1' : process.env.HOST || (process.env.PORT ? '0.0.0.0' : '127.0.0.1');
 const CONTACT = process.env.CONTACT_EMAIL || settings.contact_email || '';
@@ -33,6 +34,7 @@ if (!fs.existsSync(path.dirname(DATA))) {
 }
 fs.mkdirSync(DATA, { recursive: true });
 fs.mkdirSync(PRIVATE, { recursive: true });
+if (BETA && !fs.existsSync(path.join(PRIVATE, 'users.json'))) console.log('\n  Copied from the real app (' + dataOf(false) + '), projects: ' + require('./beta.js')({ data: dataOf(false), private: privateOf(false) }, { data: DATA, private: PRIVATE }, ['Διαγραμμένες', 'Διαγραμμένες αναφορές', 'Ιστορικό', 'Feedback']));
 
 // ---------- files ----------
 const sleep = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -1130,7 +1132,6 @@ server.listen(PORT, HOST, () => {
   if (!CONTACT.includes('@')) console.log('  Note: put your email in settings.txt (contact_email), Apple and Google ask for a contact for notifications.');
   const first = users.find(u => u.role === 'engineer' && !u.pending);
   if (TRIAL) console.log('\n  ' + (BETA ? 'BETA' : 'TRIAL') + ': sign in with the buttons under the sign-in form. Nothing here touches the real app.');
-  if (BETA) require('./beta.js')(`http://127.0.0.1:${PORT}`).then(added => { if (added) console.log('  The examples are ready.'); }, e => console.error('  The examples were not added: ' + e.message));
   else if (!first) {
     setupCode = [...crypto.randomBytes(8)].map(b => LETTERS[b & 31]).join('');
     console.log(`\n  First start: open the app, press "Neos xristis" (new user) and enter`);

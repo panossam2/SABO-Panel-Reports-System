@@ -67,10 +67,10 @@ dialog.ask .bad:not(:disabled):hover{background:color-mix(in srgb,var(--no) 86%,
 /* a project: pressing it opens and closes its panels, the pencil beside it changes it */
 .work{display:flex;flex-wrap:wrap;align-items:stretch;background:var(--card);border-radius:8px}
 .work .row{flex:1 1 0;width:auto;background:none}.work .row:not(:disabled):hover{border-color:transparent;transform:none}
-.work>.pen{align-self:center;margin-right:8px}.work .facts[role=button]{cursor:pointer}
+.work{--edge:8px}.work>.pen{position:relative;z-index:1;align-self:center;margin-inline:calc(-46px - var(--edge)) var(--edge)}.work:has(>.pen)>.row{padding-right:calc(56px + var(--edge))}.work .facts[role=button]{cursor:pointer}
 @media(hover:hover){.work .facts[role=button]:hover{background:color-mix(in srgb,var(--act) 7%,var(--card))}}
 .work .lines{flex:1 1 100%;padding:0 14px 4px;border-top:1px solid var(--line)}.work .lines li:last-child{border:0}
-.work .acts{flex:1 1 100%;padding:0 14px 12px}.work .acts>.end{margin-left:0}
+.work .acts{flex:1 1 100%;padding:0 14px 12px;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(max-content,1fr)}.work .acts>.end{grid-column:2;margin-left:0}.work .acts>.bad{grid-column:3} /* finish in the middle of the card, delete on the same line at the right */
 /* finish a project: green letters without a fill, filled only under the mouse */
 .work .acts>.good{background:none;color:var(--ok);border-color:var(--ok)}
 @media(hover:hover){.work .acts>.good:not(:disabled):hover{background:var(--ok);color:light-dark(#fff,#062012);border-color:var(--ok)}}
@@ -235,4 +235,6 @@ main .head h1{font-size:23px;line-height:1.2}
 /* on every screen the cards in people are compact: role and phone stand side by side */
 .list>.card:has(>.who){padding:14px}.list>.card:has(>.who)>dl{grid-template-columns:1fr 1fr}.list>.card>.bar:empty{display:none}
 /* a project's card: no gap between its text and its buttons, and on computers the pencil stands above "delete" */
-.work:has(>.acts)>.row{padding-bottom:6px;box-shadow:none}.work .acts{padding-top:4px}@media(min-width:621px){.work>.pen{margin-right:33px}}
+.work:has(>.acts)>.row{padding-bottom:6px;box-shadow:none}.work .acts{padding-top:4px}@media(min-width:621px){.work{--edge:33px}}
+/* as moved by hand on a computer: finish stands at the left of a project's card */
+@media(min-width:621px){.work .acts{padding-block:9.2px}.work .acts>.end{grid-column:1;justify-self:start}}

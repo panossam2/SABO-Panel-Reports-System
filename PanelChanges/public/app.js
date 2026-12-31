@@ -516,6 +516,12 @@ function placeOf(o) {
   return v === 'other' ? { projectId: '', project: o.project || '', panel } : { projectId: '', project: '', panel: '' };
 }
 const chosenPanels = o => { const p = running().find(x => x.id === pickOf(o)); return p ? (o.panels || []).filter(x => p.panels.includes(x)) : []; };
+let dropped = ''; // the list of panels that is open, by the id of its button; it stays open while panels are ticked and closes with a press outside it
+function shutDrop() {
+  dropped = ''; for (const x of document.querySelectorAll('.droplist')) x.remove();
+  for (const x of document.querySelectorAll('.dropbtn')) x.setAttribute('aria-expanded', 'false');
+}
+for (const t of ['pointerdown', 'focusin']) document.addEventListener(t, e => { if (dropped && !e.target.closest?.('.pickbox')) shutDrop(); });
 // project and panel: chosen from the running projects, or typed when it is not listed
 function placeFields(o, id, { optional, freePanel, saved = () => {} } = {}) {
   const v = pickOf(o), p = running().find(x => x.id === v), some = running().length > 0 || o.ask;
@@ -524,8 +530,18 @@ function placeFields(o, id, { optional, freePanel, saved = () => {} } = {}) {
     el.value = value; return h('label.f', { for: sid }, label, el);
   };
   const manyPanels = () => { // o.panels: a new task or missing material can go to several panels; the chosen ones stand ticked under the list
-    const on = chosenPanels(o), free = p.panels.filter(x => !on.includes(x)), name = x => panelName({ projectId: p.id, panel: x });
-    return [list(id + '-panel', 'Πίνακες (ένας ή περισσότεροι)', [['', !on.length ? optional ? 'Όλο το έργο' : 'Διάλεξε πίνακα' : free.length ? 'Προσθήκη πίνακα' : 'Έχουν μπει όλοι'], ...free.map(x => [x, name(x)])], '', !optional && !on.length, k => { if (k) { o.panels = [...on, k]; render(id + '-panel'); } }),
+    const on = chosenPanels(o), name = x => panelName({ projectId: p.id, panel: x }), bid = id + '-panel', open = dropped === bid;
+    const label = 'Πίνακες (ένας ή περισσότεροι)', many = p.panels.length > 1, all = many && on.length === p.panels.length, text = all ? 'Όλο το έργο' : on.length ? on.length === 1 ? '1 πίνακας' : on.length + ' πίνακες' : 'Διάλεξε πίνακες'; // the whole project: every panel ticked
+    const tick = (x, yes, cid) => {
+      o.panels = x === null ? (yes ? [...p.panels] : []) : p.panels.filter(y => y === x ? yes : on.includes(y));
+      const top = document.getElementById(bid + '-list')?.scrollTop || 0; render(cid);
+      const now = document.getElementById(bid + '-list'); if (now) now.scrollTop = top;
+    };
+    const need = !on.length && h('input.needs', { tabindex: '-1', 'aria-hidden': 'true', inputmode: 'none', autocomplete: 'off', required: true, onbeforeinput: e => e.preventDefault() });
+    if (need) need.setCustomValidity('Διάλεξε τουλάχιστον έναν πίνακα');
+    return [h('div.pickbox', { onkeydown: e => { if (e.key === 'Escape' && dropped) { e.preventDefault(); shutDrop(); document.getElementById(bid)?.focus(); } } },
+        h('label.f', { for: bid }, label, h('button.dropbtn', { type: 'button', id: bid, 'aria-expanded': String(open), 'aria-label': `${label}: ${text}`, onclick: () => { dropped = dropped === bid ? '' : bid; render(bid); } }, text)), need,
+        open && h('div.droplist', { id: bid + '-list', role: 'group', 'aria-label': label }, many && h('label', null, h('input', { type: 'checkbox', id: bid + '-whole', checked: all, onchange: e => tick(null, e.target.checked, bid + '-whole'), onkeydown: e => { if (e.key === 'Enter') e.preventDefault(); } }), h('span', null, h('b', null, 'Όλο το έργο'))), p.panels.map((x, i) => h('label', null, h('input', { type: 'checkbox', id: `${bid}-${i}`, checked: on.includes(x), onchange: e => tick(x, e.target.checked, `${bid}-${i}`), onkeydown: e => { if (e.key === 'Enter') e.preventDefault(); } }), h('span', null, name(x)))))),
       on.length > 0 && h('div.opts.all', { role: 'group', 'aria-label': 'Επιλεγμένοι πίνακες' }, on.map(x => h('label', null, h('input', { type: 'checkbox', checked: true, onchange: () => { o.panels = on.filter(y => y !== x); render(id + '-panel'); } }), h('span', null, name(x))))),
       on.length > 1 && h('p.soft.all', null, 'qty' in o ? `Το υλικό θα μπει ξεχωριστά σε καθέναν από τους ${on.length} πίνακες. Η ποσότητα είναι για κάθε πίνακα.` : `Θα μπει μία ξεχωριστή εργασία σε καθέναν από τους ${on.length} πίνακες.`)];
   };
@@ -596,14 +612,14 @@ function projectFacts(p) {
     item('Υπεύθυνοι τεχνικοί', p.techs.length ? p.techs.map(t => h('div', null, crewName(t), h('small.soft', null, ' από ' + time(t.at)))) : 'Κανένας ακόμα'),
     p.panels.length === 1 ? item('Πίνακας', panelName({ projectId: p.id, panel: p.panels[0] })) : item('Πίνακες', p.panels.length ? String(p.panels.length) : 'Κανένας ακόμα')));
 }
-let allProjects = false; // everybody starts with their own projects: engineers those they lead, the others those they are in or have a task for
+let allProjects = false; // only engineers can turn to all the projects; everybody starts with their own: engineers those they lead, the others those they are in or have a task for
 function projectsView() {
   plan ||= newPlan();
-  const eng = me.role === 'engineer', kept = projects.filter(p => !p.deleted), isMe = u => u.id === me.id, own = kept.filter(p => eng ? p.leads.some(isMe) : p.techs.some(isMe) || tasks.some(t => t.projectId === p.id && taskCrew(t).some(isMe))), mine = !allProjects, list = mine ? own : kept;
+  const eng = me.role === 'engineer', kept = projects.filter(p => !p.deleted), isMe = u => u.id === me.id, own = kept.filter(p => eng ? p.leads.some(isMe) : p.techs.some(isMe) || tasks.some(t => t.projectId === p.id && taskCrew(t).some(isMe))), mine = !eng || !allProjects, list = mine ? own : kept;
   const shown = list.filter(p => !p.done), done = list.filter(p => p.done).sort((a, b) => b.done - a.done);
-  const chip = (all, text, of) => h('button.chip', { 'aria-pressed': String(allProjects === all), onclick: () => { allProjects = all; render(); } }, `${text} (${of.filter(p => !p.done).length})`);
+  const chip = (all, text, of) => h('button.chip', { 'aria-pressed': String(mine !== all), onclick: () => { allProjects = all; render(); } }, `${text} (${of.filter(p => !p.done).length})`);
   return h('section.narrow', null, h('h1', null, 'Έργα που τρέχουν'), note && err(), !eng && requests.length > 0 && h('h2.asktitle', null, `Αιτήματα (${requests.length})`), requestCards(eng),
-    h('div.bar', null, chip(false, 'Έργα μου', own), chip(true, 'Συνολικά Έργα', kept)),
+    h('div.bar', null, chip(false, 'Έργα μου', own), eng && chip(true, 'Συνολικά Έργα', kept)),
     eng && h('details.card', { open: plan.open || !kept.length, ontoggle: e => { plan.open = e.target.open; } }, h('summary', null, 'Νέο έργο'),
       h('form', { onsubmit: e => { e.preventDefault(); const left = plan.found.filter(x => !x.saved).length; if (left) askLeft(left, makeProject); else makeProject(); } },
         entry(plan, 'name', 'pr-name', 'Όνομα έργου', { required: true, maxlength: 80 }), leadBoxes('pr-lead', leads, plan.leads, (id, yes) => { plan.leads = yes ? [...plan.leads, id] : plan.leads.filter(x => x !== id); }),
@@ -616,7 +632,7 @@ function projectsView() {
           fileBox(plan, 'pr', plan.rows.map(x => x.code).filter(Boolean), x => { x.saved = true; render(); })), h('button.main', null, 'Δημιουργία έργου'))),
     ...[shown, done].map(some => h('ul.list', null, some.map(p => workRow(p, !eng ? projectFacts(p) : h('button.row', foldProps(p), h('span', null, h('b', null, p.name), h('span', null, leadsLabel(p) + ': ' + leadNames(p)),
       h('small.soft', null, [p.done && 'Ολοκληρώθηκε', p.panels.length === 1 ? '1 πίνακας' : `${p.panels.length} πίνακες`, p.techs.length ? 'Τεχνικοί: ' + p.techs.map(crewName).join(', ') : 'Κανένας τεχνικός ακόμα'].filter(Boolean).join('. ')))), eng && workActs(p))))).flatMap((ul, i) => i ? h('details.panel', { open: showDone, ontoggle: e => { showDone = e.target.open; } }, h('summary', null, h('span', null, h('b', null, `Ολοκληρωμένα Έργα (${done.length})`))), done.length ? ul : h('p.soft.none', null, 'Δεν έχει ολοκληρωθεί κάποιο έργο ακόμα.')) : [shown.length > 0 && ul,
-    !shown.length && h('div.card', null, h('h2', null, mine ? 'Δεν έχεις έργο που τρέχει' : 'Δεν τρέχει κάποιο έργο'), h('p.soft', null, mine && kept.length ? 'Εδώ εμφανίζονται τα έργα που συμμετέχεις. Όλα του τμήματος είναι στα «Συνολικά Έργα».' : eng ? 'Φτιάξε το πρώτο έργο πιο πάνω.' : 'Τα έργα που ανοίγει ο μελετητής εμφανίζονται εδώ.'))]));
+    !shown.length && h('div.card', null, h('h2', null, mine ? 'Δεν έχεις έργο που τρέχει' : 'Δεν τρέχει κάποιο έργο'), h('p.soft', null, mine && kept.length ? 'Εδώ εμφανίζονται τα έργα που συμμετέχεις.' + (eng ? ' Όλα του τμήματος είναι στα «Συνολικά Έργα».' : '') : eng ? 'Φτιάξε το πρώτο έργο πιο πάνω.' : 'Τα έργα που ανοίγει ο μελετητής εμφανίζονται εδώ.'))]));
 }
 
 const makeProject = () => change('projects', { id: plan.id, request: plan.request, name: plan.name, leadIds: plan.leads, panels: [...plan.rows, ...plan.found.filter(x => x.saved)] }, 'POST', () => { if (!plan.leads.includes(me.id)) allProjects = true; plan = newPlan(); });
@@ -709,8 +725,7 @@ function projectView(p) {
         open && h('form.prow', { onsubmit: ev => { ev.preventDefault(); e.panel = null; render(); } }, panelFields(e.sets[x], 'ps-' + i, { required: true }), h('p.soft', null, 'Ο νέος κωδικός μπαίνει και στις αναφορές, τις εργασίες και τα υλικά του πίνακα.'), h('button', null, 'Εντάξει')));
     }), e.news.map(x => h('li.pline', null, h('span', null, x.code, h('small.soft', null, [x.title, x.order, 'δεν έχει αποθηκευτεί ακόμα'].filter(Boolean).join(' / '))), cross(x.code, () => { e.news = e.news.filter(y => y !== x); })))),
       eng && h('form.prow', { onsubmit: ev => { ev.preventDefault(); stagePanel(p, e); } }, h('b', null, 'Νέος πίνακας'), panelFields(e.add, 'pe-add', { required: true }), e.fail && h('p.err', { role: 'alert' }, e.fail), h('button', null, 'Προσθήκη')),
-      eng && fileBox(e, 'pe', panelCodes(p, e), x => { x.saved = true; render(); })),
-    eng && h('div.card', null, saveBar(p, path)));
+      eng && fileBox(e, 'pe', panelCodes(p, e), x => { x.saved = true; render(); })));
 }
 
 const entry = (obj, key, id, label, props) => h('label.f', { for: id }, label, h('input', { id, value: obj[key], autocomplete: 'off', oninput: e => { obj[key] = e.target.value; }, ...props }));
@@ -786,7 +801,7 @@ const adder = (key, title, form) => fold('.panel', key, false, {}, null, h('span
 const unfold = (kind, x) => { turned.delete(kind); turned[shutWorks(kind) ? 'add' : 'delete'](JSON.stringify([kind, workOf(x)])); turned.add(JSON.stringify([kind, workOf(x), panelOf(x)])); }; // shows where a new one went
 function tasksView() {
   const eng = me.role === 'engineer', left = tasks.filter(t => !t.done), past = tasks.filter(t => t.done).sort((a, b) => b.done.at - a.done.at); // the others get only what they ticked in the last minutes
-  const who = t => t.done ? 'Έγινε. Αν πατήθηκε κατά λάθος, ξετίκαρέ το.' : [t.to ? (taskCrew(t).some(u => u.id !== me.id) ? 'Ανάθεση: ' + taskCrew(t).map(u => u.name).join(', ') : eng && 'Ανάθεση σε εσένα') : eng && 'Δεν έχει ανατεθεί', t.byId !== me.id && t.by && 'Από ' + t.by].filter(Boolean).join('. ');
+  const who = t => t.done ? 'Έγινε. Αν πατήθηκε κατά λάθος, ξετίκαρέ το.' : !t.to ? '' : [taskCrew(t).some(u => u.id !== me.id) ? 'Ανάθεση: ' + taskCrew(t).map(u => u.name).join(', ') : eng && 'Ανάθεση σε εσένα', t.byId !== me.id && t.by && 'Από ' + t.by].filter(Boolean).join('. ');
   const step = s => ({ add: 'Την έβαλε: ' + s.name, assign: (s.from ? `Μετάθεση από ${s.from} σε ${s.to}` : 'Ανάθεση σε ' + s.to) + ', από ' + s.name, done: 'Έγινε από: ' + s.name, undo: 'Αναίρεση από: ' + s.name, edit: `Διόρθωση από: ${s.name}. Πριν: «${taskName({ cat: s.cat, text: s.from }) || 'χωρίς περιγραφή'}»`, team: `Υπεύθυνοι: ${s.to || 'κανένας'}, από ${s.name}` })[s.what] + ', ' + time(s.at);
   const item = t => {
     const path = 'tasks/' + t.id, sure = confirmDelete === path, ed = !t.done && retask[t.id];

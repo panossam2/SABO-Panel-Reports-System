@@ -69,6 +69,14 @@ UPDATE THE APP
      Never delete the "private" folder: it holds the sign-ins and chats.
   3. Double-click start.bat.
 
+LET OTHERS TRY IT
+  In GitHub Codespaces the sign-in page has buttons that let people in without
+  a password, as "Τεχνικός Beta", "Ποιοτικός Έλεγχος Beta" or "Μελετητής Beta".
+  They work in the same app, with the same projects and reports. They cannot
+  change other accounts. On a PC the buttons are off, unless you add the line
+  test_buttons = yes to settings.txt. Never switch them on where the app has real reports and
+  can be reached from the internet.
+
 IF SOMETHING GOES WRONG
   - After a PC restart: double-click start.bat again.
   - You forgot your own password: close the window, double-click new-code.bat.

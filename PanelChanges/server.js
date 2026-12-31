@@ -18,6 +18,8 @@ const oneDrive = process.env.OneDriveCommercial || process.env.OneDrive;
 // --trial, for the developer: sign-in without a password, for this PC only and with its own data, never the real reports
 const TRIAL = process.argv.includes('--trial'), trialDir = path.join(__dirname, 'trial');
 if (TRIAL) fs.mkdirSync(trialDir, { recursive: true });
+// buttons that let anyone in the real app without a password, as one of the three test accounts: by themselves only in GitHub Codespaces, elsewhere only with test_buttons = yes in settings.txt
+const TEST = !TRIAL && (settings.test_buttons ? /^(yes|ναι)$/i.test(settings.test_buttons) : process.env.CODESPACES === 'true');
 const DATA = path.resolve(expand(process.env.DATA_FOLDER || (TRIAL ? path.join(trialDir, 'data') : settings.data_folder) ||
   (oneDrive ? path.join(oneDrive, 'SABO Panel Reports System') : path.join(__dirname, 'data'))));
 const PRIVATE = path.resolve(process.env.PRIVATE_FOLDER || (TRIAL ? path.join(trialDir, 'private') : path.join(__dirname, 'private')));
@@ -56,6 +58,9 @@ const ROLES = { technician: 'τεχνικός', quality: 'μηχανικός ε�
 for (const u of users) delete u.ask; // the personal question, replaced by the PIN
 const goodRole = v => typeof v === 'string' && Object.hasOwn(ROLES, v) ? v : 'technician';
 let sessions = loadPrivate('sessions.json', []); // {hash,userId,at}
+// the test accounts have tester: true; they have no password, never become the admin and change no other account
+const TESTERS = { technician: 'Τεχνικός Beta', quality: 'Ποιοτικός Έλεγχος Beta', engineer: 'Μελετητής Beta' };
+if (!TEST && sessions.some(s => users.find(u => u.id === s.userId)?.tester)) savePrivate('sessions.json', sessions = sessions.filter(s => !users.find(u => u.id === s.userId)?.tester)); // switched off: they are signed out too
 // a device that signed in with the password may sign the same person in again after signing out, without the password being stored on it
 const KEEP = 400 * 864e5; // renewed at every sign-in and sign-out; browsers keep a cookie no longer than this
 let kept = loadPrivate('kept.json', []); // {hash,userId,at}, at: when the password was last typed
@@ -139,7 +144,7 @@ let projects = loadList('projects.json')      // earlier projects had one engine
 let requests = loadList('project-requests.json'); // projects a technician did not find: {id,name,panels:[code],from:[{id,name}],reports:[number],at}
 // the problems a report can choose from; "other" is not in the list, the app always adds it
 let reasons = fs.existsSync(path.join(DATA, 'reasons.json')) ? loadList('reasons.json') : ['Λάθος επιλογή υλικού', 'Λάθος στο ηλεκτρολογικό σχέδιο', 'Δεν χωράει', 'Δεν υπάρχει στην αποθήκη'];
-const isAdmin = u => u.id === users.find(x => x.role === 'engineer' && !x.pending)?.id; // the oldest engineer account, the one made with the setup code
+const isAdmin = u => u.id === users.find(x => x.role === 'engineer' && !x.pending && !x.tester)?.id; // the oldest engineer account, the one made with the setup code
 const saveRequests = next => { saveList('project-requests.json', next); requests = next; };
 // a panel is kept by its code; its name and technical order are looked up in the project, so they can be filled in later
 function panelName(x) {
@@ -436,10 +441,18 @@ async function api(req, res, url) {
     const t = { key, at: Date.now() }; attempts.push(t);
     return () => { attempts = attempts.filter(x => x !== t); };
   };
-  if (p[0] === 'setup' && GET) return { setup: !!setupCode, trial: TRIAL, kept: keptSignIn(req)?.user.name || '' };
+  if (p[0] === 'setup' && GET) return { setup: !!setupCode, trial: TRIAL || TEST, test: TEST, kept: keptSignIn(req)?.user.name || '' };
   if (TRIAL && p[0] === 'trial' && POST) {
     const role = (await readBody(req, 1000)).role, u = users.find(x => x.role === role && !x.pending);
     if (!u) throw new Stop(404, 'Δεν βρέθηκε');
+    return signIn(u);
+  }
+  if (TEST && p[0] === 'trial' && POST) {
+    const role = (await readBody(req, 1000)).role;
+    if (setupCode) throw new Stop(409, 'Φτιάξε πρώτα τον λογαριασμό σου');
+    if (!Object.hasOwn(TESTERS, role)) throw new Stop(404, 'Δεν βρέθηκε');
+    let u = users.find(x => x.tester && x.role === role);
+    if (!u) { users.push(u = { id: crypto.randomUUID(), name: TESTERS[role], role, tester: true }); savePrivate('users.json', users); } // the first time, or after it was removed
     return signIn(u);
   }
   if (p[0] === 'login' && POST) {
@@ -522,11 +535,11 @@ async function api(req, res, url) {
   const { user, s } = cur, engineer = user.role === 'engineer';
   const onlyEngineer = () => { if (!engineer) throw new Stop(403, 'Μόνο για μελετητές'); };
 
-  if (p[0] === 'me' && GET) return { id: user.id, name: user.name, role: user.role, phone: user.phone || '', face: user.face || 0, choose: !!s.choose, pin: !!user.pin, admin: isAdmin(user), trial: TRIAL, pushKey: keys.publicKey };
+  if (p[0] === 'me' && GET) return { id: user.id, name: user.name, role: user.role, phone: user.phone || '', face: user.face || 0, choose: !!s.choose, pin: !!user.pin, admin: isAdmin(user), trial: TRIAL || TEST, test: TEST, pushKey: keys.publicKey };
   if (p[0] === 'logout' && POST) {
     sessions = sessions.filter(x => x !== s); subs = subs.filter(x => x.session !== s.hash);
     savePrivate('sessions.json', sessions); savePrivate('subscriptions.json', subs);
-    const keep = !TRIAL && !s.choose, cookies = ['sid=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0' + secure];
+    const keep = !TRIAL && !s.choose && !user.tester, cookies = ['sid=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0' + secure];
     if (keep) cookies.push(keepDevice(user));
     res.setHeader('Set-Cookie', cookies);
     return { ok: true, kept: keep ? user.name : keptSignIn(req)?.user.name || '' };
@@ -580,6 +593,7 @@ async function api(req, res, url) {
     return { ok: true };
   }
   if (p[0] === 'profile' && p[1] === 'name' && POST) { // the new name also goes on what this person has already sent
+    if (user.tester) throw new Stop(403, 'Ο δοκιμαστικός λογαριασμός κρατάει το όνομά του');
     const name = str((await readBody(req, 1000)).name, 60).replace(/\s+/g, ' '), was = user.name, other = byName(name);
     if (!/^\S+ \S+/.test(name)) throw new Stop(400, 'Γράψε όνομα και επώνυμο');
     if (other && other !== user) throw new Stop(409, 'Υπάρχει ήδη χρήστης με αυτό το όνομα');
@@ -1057,6 +1071,7 @@ async function api(req, res, url) {
     if (GET) return users.map(u => ({ id: u.id, name: u.name, role: u.role, phone: u.phone || '', face: u.face || 0, pending: !!u.pending, active: sessions.some(x => x.userId === u.id), alerts: subs.some(x => x.userId === u.id) }));
     const u = users.find(x => x.id === p[1]);
     if (!u) throw new Stop(404, 'Δεν βρέθηκε');
+    if (user.tester) throw new Stop(403, 'Ο δοκιμαστικός λογαριασμός δεν αλλάζει άλλους χρήστες');
     if (POST && p[2] === 'approve') {
       const b = await readBody(req, 1000);
       if (!u.pending) return { ok: true };
@@ -1064,6 +1079,7 @@ async function api(req, res, url) {
       savePrivate('users.json', users);
       return { ok: true };
     }
+    if (POST && p[2] === 'code' && u.tester) throw new Stop(400, 'Ο δοκιμαστικός λογαριασμός μπαίνει μόνο με το κουμπί του');
     if (POST && p[2] === 'code') return { code: newCode(u), name: u.name };
     if (req.method === 'DELETE') {
       if (u.id === user.id) throw new Stop(400, 'Δεν μπορείς να αφαιρέσεις τον εαυτό σου');
@@ -1122,7 +1138,7 @@ server.listen(PORT, HOST, () => {
   console.log('  On this PC:       http://localhost:' + PORT);
   console.log('  Reports saved in: ' + DATA);
   if (!CONTACT.includes('@')) console.log('  Note: put your email in settings.txt (contact_email), Apple and Google ask for a contact for notifications.');
-  const first = users.find(u => u.role === 'engineer' && !u.pending);
+  const first = users.find(u => u.role === 'engineer' && !u.pending && !u.tester);
   if (TRIAL) console.log('\n  TRIAL: sign in with the buttons under the sign-in form. Nothing here touches the real app.');
   else if (!first) {
     setupCode = [...crypto.randomBytes(8)].map(b => LETTERS[b & 31]).join('');
@@ -1131,5 +1147,6 @@ server.listen(PORT, HOST, () => {
   } else if (process.argv.includes('--code') || !first.password) {
     console.log(`\n  Sign in as:         ${first.name}\n  Temporary password: ${newCode(first)}   (works once, then you choose your own)`);
   }
+  if (TEST) console.log('\n  TEST BUTTONS ARE ON: anyone who opens the app gets in without a password.');
   console.log('');
 });

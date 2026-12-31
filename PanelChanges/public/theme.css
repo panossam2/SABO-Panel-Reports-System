@@ -17,7 +17,7 @@ header :focus-visible,nav :focus-visible{outline-color:var(--accent);outline-off
 @media(max-width:400px){nav button{font-size:16px}}
 
 /* photos behind the app; raise --shade for a darker filter, lower it to see more of the photo */
-:root{--shade:.6}html{background:#0c1f21}body{background:none}
+:root{--shade:.6}html{background:#0c1f21;caret-color:transparent}input,textarea{caret-color:auto}/* the blinking text cursor shows only where something is written, never on a button or a line of text */body{background:none}
 body::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(rgb(4 30 33/var(--shade)),rgb(4 30 33/var(--shade))),var(--photo,none) var(--at,center)/cover #0c1f21}
 body[data-view=login]{--photo:url(bg-login.jpg)}
 body[data-view=reports]{--photo:url(bg-reports.jpg);--at:76% center}

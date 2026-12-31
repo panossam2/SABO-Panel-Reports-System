@@ -131,6 +131,9 @@ const DOTS = '••••••••••'; // stands for the password of a r
 const NAME_KEY = 'last-name'; // only the name, for when the sign-in itself is no longer remembered
 const keepName = name => { try { if (name) localStorage.setItem(NAME_KEY, name); } catch {} };
 const lastName = () => { try { return localStorage.getItem(NAME_KEY) || ''; } catch { return ''; } };
+const HERE_KEY = 'signed-in-here'; // how to put the app on the phone is shown only until the first sign-in on it, and during that one
+const wasHere = () => { try { return !!localStorage.getItem(HERE_KEY) || !!lastName(); } catch { return false; } };
+let firstHere = false;
 const keepCred = name => { cred = { ...newCred(), name: name || lastName(), password: name ? DOTS : '', kept: !!name }; };
 let auth = 'login', cred = newCred(), welcome = '', needSetup = false, trial = !!DEMO, test = false, showPassword = false;
 const passwordField = (id, label, auto) => {
@@ -150,7 +153,7 @@ const submit = work => async e => {
   try { await work(); } catch (x) { note = x.message; }
   sending = false; render();
 };
-const enter = async () => { shutLists(); keepName(cred.name.trim()); cred = newCred(); showPassword = false; await start(); };
+const enter = async () => { shutLists(); firstHere = !wasHere(); try { localStorage.setItem(HERE_KEY, '1'); } catch {} keepName(cred.name.trim()); cred = newCred(); showPassword = false; await start(); };
 const turn = to => { auth = to; note = welcome = ''; cred.password = ''; cred.pin = ''; if (cred.kept) cred = { ...newCred(), name: to === 'forgot' ? cred.name : '' }; render(); };
 
 function loginView() {
@@ -180,7 +183,7 @@ function loginView() {
     !isNew && !forgot && h('div.soft.purpose', null, h('p', null, 'Σκοπός της εφαρμογής είναι η διευκόλυνση των τεχνικών και μελετητών για την γρηγορότερη και ευκολότερη επίλυση των προβλημάτων.', h('br'), 'Παρακαλώ χρησιμοποιήστε την για κάθε αλλαγή ή πρόβλημα που συναντάτε, όσο μικρό κι αν είναι, ώστε να βρίσκουμε τη λύση μαζί.')),
     trial && !isNew && !forgot && h('div.card', null, h('h2', null, 'Για τη δοκιμή'), h('p.soft', null, test ? 'Μπες χωρίς κωδικό, με δοκιμαστικό λογαριασμό. Όσοι δοκιμάζουν μοιράζονται τον ίδιο και ό,τι αλλάζεις φαίνεται σε όλους.' : 'Μπες κατευθείαν με έτοιμο λογαριασμό. Μη γράψεις εδώ πραγματικό κωδικό σου.'),
       h('div.bar', null, ...(DEMO ? ['g', 'e'] : ['g', 'q', 'e']).map(id => h('button', { type: 'button', onclick: async () => { note = welcome = ''; filter = 'main'; try { if (DEMO) DEMO.enter(id); else await api('trial', { role: { g: 'technician', q: 'quality', e: 'engineer' }[id] }); await enter(); } catch (x) { note = x.message; render(); } } }, { g: 'Ως τεχνικός', q: 'Ως μηχανικός ελέγχου ποιότητας', e: 'Ως μελετητής' }[id])))),
-    !installed && /Android|iPhone|iPad/.test(navigator.userAgent) && !DEMO && installHelp()));
+    !installed && !wasHere() && /Android|iPhone|iPad/.test(navigator.userAgent) && !DEMO && installHelp()));
 }
 function chooseView() {
   return h('main', null, h('div.narrow', null, h('h1', null, 'Διάλεξε νέο κωδικό'), h('p', null, `${me.name}, μπήκες με προσωρινό κωδικό. Διάλεξε τώρα τον δικό σου.`),
@@ -191,7 +194,7 @@ function pushNotice() {
   if (DEMO || pushOn) return null;
   if (canPush) return h('div.notice', null, h('span', null, me.role === 'engineer' ? 'Άνοιξε τις ειδοποιήσεις για να μαθαίνεις αμέσως κάθε αλλαγή.' : 'Άνοιξε τις ειδοποιήσεις για να βλέπεις αμέσως την απάντηση.'),
     h('button', { onclick: enablePush }, 'Άνοιγμα ειδοποιήσεων'));
-  if (iphone && !installed) return installHelp();
+  if (iphone && !installed && firstHere) return installHelp();
   return null;
 }
 
@@ -818,12 +821,12 @@ function tasksView() {
   const log = t => h('li', null, h('b', null, catName(t.cat) || t.text), catName(t.cat) && t.text && h('span', null, t.text), h('span', null, `Έγινε από: ${t.done.name}, ${time(t.done.at)}`), gone(t),
     (t.history || [{ what: 'add', name: t.by, at: t.at }]).slice(0, t.history?.at(-1).what === 'done' ? -1 : undefined).map(s => h('small.soft', null, step(s))),
     h('div', null, h('button.plain', { 'aria-label': 'Δεν έγινε: ' + taskName(t), onclick: () => change(`tasks/${t.id}/done`, { done: false }) }, 'Δεν έγινε, επιστροφή στη λίστα')));
-  // the whole list of a panel at once, for engineers: a box for each category and one person for each role; what a panel already has is left out
+  // the whole list of a panel at once, for engineers: a box for each category and one or more people for each role; what a panel already has is left out
   const has = (panel, k) => tasks.some(t => t.cat === k && t.projectId === placeOf(task).projectId && t.panel === panel);
   const setOf = () => chosenPanels(task).flatMap(panel => CATS.filter(([k]) => !task.skip.includes(k) && !has(panel, k)).map(([cat, , , role]) => ({ panel, cat, role })));
   const addSet = e => {
     e.preventDefault(); const at = placeOf(task), list = setOf(); if (!list.length) return;
-    change('tasks/many', { tasks: list.map(({ panel, cat, role }) => ({ id: newId(), ...at, panel, cat, text: '', team: task.by[role] ? [task.by[role]] : [] })) }, 'POST', () => {
+    change('tasks/many', { tasks: list.map(({ panel, cat, role }) => ({ id: newId(), ...at, panel, cat, text: '', team: task.by[role] || [] })) }, 'POST', () => {
       for (const panel of new Set(list.map(x => x.panel))) unfold('left', { ...at, panel });
       task = { ...newTask(), many: true, pick: task.pick, by: task.by }; addedNote = list.length;
     });
@@ -832,13 +835,12 @@ function tasksView() {
     h('label', null, h('input', { type: 'radio', name: 't-kind', id: 't-kind-' + v, checked: task.many === v, onchange: () => { task.many = v; addedNote = 0; render('t-kind-' + v); } }), t)));
   const setForm = () => {
     const n = setOf().length, on = chosenPanels(task), all = !task.skip.length, there = CATS.filter(([k]) => on.length && on.every(p => has(p, k))).map(c => c[0]);
-    const roles = DOER_ROLES;
     return [placeFields(task, 't', {}),
       h('fieldset', null, h('legend', null, 'Εργασίες'), h('div.bar', null, h('button.chip', { type: 'button', id: 't-all', onclick: () => { task.skip = all ? CATS.map(c => c[0]) : []; render('t-all'); } }, all ? 'Καμία' : 'Όλες')),
         h('div.setlist', null, CATS.map(([k, t], i) => h('label', null, h('input', { type: 'checkbox', id: 't-set-' + k, checked: !task.skip.includes(k) && !there.includes(k), disabled: there.includes(k), onchange: ev => { task.skip = ev.target.checked ? task.skip.filter(x => x !== k) : [...task.skip, k]; render('t-set-' + k); } }),
           h('span', null, `${i + 1}. ${t}`, there.includes(k) && h('small.soft', null, 'Υπάρχει ήδη')))))),
-      h('fieldset', null, h('legend', null, 'Ανάθεση'), h('div.two.doers', null, roles.map(([role, t]) => h('label.f', { for: 't-by-' + role }, t, h('select', { id: 't-by-' + role, onchange: ev => { task.by = { ...task.by, [role]: ev.target.value }; } },
-        [h('option', { value: '' }, 'Χωρίς ανάθεση'), ...doers.filter(u => u.role === role).map(u => h('option', { value: u.id, selected: task.by[role] === u.id }, u.name + (u.id === me.id ? ' (εγώ)' : '')))]))))),
+      h('fieldset', null, h('legend', null, 'Ανάθεση'), h('p.soft', null, 'Διάλεξε έναν ή περισσότερους από κάθε ρόλο, ή άφησέ το χωρίς ανάθεση. Κάθε εργασία πάει σε όσους διάλεξες από τον ρόλο της. Για να βγει κάποιος, ξετσέκαρέ τον.'),
+        crewPick('t-by', doers, () => DOER_ROLES.flatMap(([role]) => task.by[role] || []), ids => { task.by = Object.fromEntries(DOER_ROLES.map(([role]) => [role, ids.filter(i => doers.find(u => u.id === i)?.role === role)])); })),
       h('button.main', { disabled: !n }, n ? `Προσθήκη ${n} ${n === 1 ? 'εργασίας' : 'εργασιών'}` : on.length ? 'Δεν υπάρχει κάτι να μπει' : 'Διάλεξε πρώτα πίνακα')];
   };
   const addTask = e => { // the same task once for each chosen panel; those that fail stay ticked in the form

@@ -32,7 +32,7 @@ function h(tag, props, ...kids) {
   return el;
 }
 const go = to => { if (location.hash.slice(1) === to) render(); else location.hash = to; };
-const time = t => new Date(t).toLocaleString('el-GR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const time = t => new Date(t).toLocaleString('el-GR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const photo = (r, i) => DEMO ? DEMO.photo(r, i) : `api/photos/${r.number}/${i}${r.edited ? '?v=' + r.edited : ''}`; // the phone keeps photos, so a corrected report needs a new address
 
 async function api(path, body, method) {
@@ -742,12 +742,13 @@ const fold = (cls, key, first, o, list, head, fill) => {
   return d;
 };
 const split = (list, name) => { const by = new Map(); for (const x of list) by.set(name(x), [...(by.get(name(x)) || []), x]); return [...by].sort(([a], [b]) => (b === NO_WORK) - (a === NO_WORK) || a.localeCompare(b, 'el', { numeric: true })); };
+const atOnce = kind => ['left', 'wait'].includes(kind); // tasks and materials that wait are read without opening their panel
 const part = (kind, first, title, list, none, body, o = {}) => fold('.panel', kind, first, o, list, h('span', null, h('b', null, `${title} (${list.length})`)), () => [
   ...split(list, workOf).map(([work, all]) => fold('.sub', JSON.stringify([kind, work]), true, o, all, [`${work} (${all.length})`, all.every(gone) && gone(all[0])], () =>
-    all.some(x => x.panel) ? split(all, panelOf).map(([panel, some]) => fold('.sub.deep', JSON.stringify([kind, work, panel]), false, o, some, `${panel} (${some.length})`, () => [body(some)])) : [body(all)])),
+    all.some(x => x.panel) ? split(all, panelOf).map(([panel, some]) => fold('.sub.deep', JSON.stringify([kind, work, panel]), atOnce(kind), o, some, `${panel} (${some.length})`, () => [body(some)])) : [body(all)])),
   !list.length && h('p.soft.none', null, none)]);
 const adder = (key, title, form) => fold('.panel', key, false, {}, null, h('span', null, h('b', null, title)), () => [form()]); // the form for a new one, closed until it is needed
-const unfold = (kind, x) => { turned.delete(kind); turned.delete(JSON.stringify([kind, workOf(x)])); turned.add(JSON.stringify([kind, workOf(x), panelOf(x)])); }; // shows where a new one went
+const unfold = (kind, x) => { turned.delete(kind); turned.delete(JSON.stringify([kind, workOf(x)])); turned[atOnce(kind) ? 'delete' : 'add'](JSON.stringify([kind, workOf(x), panelOf(x)])); }; // shows where a new one went
 function tasksView() {
   const eng = me.role === 'engineer', left = tasks.filter(t => !t.done), past = tasks.filter(t => t.done).sort((a, b) => b.done.at - a.done.at); // the others get only what they ticked in the last minutes
   const who = t => t.done ? 'Έγινε. Αν πατήθηκε κατά λάθος, ξετίκαρέ το.' : [t.to ? (taskCrew(t).some(u => u.id !== me.id) && 'Ανάθεση: ' + taskCrew(t).map(u => u.name).join(', ')) : eng && 'Δεν έχει ανατεθεί', t.byId !== me.id && t.by && 'Από ' + t.by].filter(Boolean).join('. ');
@@ -854,7 +855,7 @@ const personFacts = u => h('dl', null, // the same facts on every card in "Atoma
 function colleaguesView() {
   const order = ['engineer', 'quality', 'technician'];
   const all = [...people.filter(u => u.id !== me.id), me].sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role)), shown = all.filter(inGroup); // with the user too, among those of the same role
-  return h('section.narrow', { 'aria-label': 'Άτομα' }, h('div', null, back()), groupBar(all), note && err(),
+  return h('section.narrow', null, h('div', null, back()), h('h1', null, 'Άτομα'), groupBar(all), note && err(),
     h('ul.list', null, shown.map(u => h('li.card', null, who(u), personFacts(u)))),
     !shown.length && h('div.card', null, h('p.soft', null, 'Κανείς σε αυτή την κατηγορία ακόμα.')));
 }

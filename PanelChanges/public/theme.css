@@ -215,3 +215,13 @@ main:not(.split) .fab{height:77.5px;min-height:0;padding-block:2px;font-size:41.
 }
 /* the button to give feedback, white on computers */
 @media(min-width:621px){#feedback:not(:hover){background:#fff;color:#16191a}}
+/* on phones: a lower menu with only the icon, back as a button, and more room for what each page is about */
+@media(max-width:620px){
+header{flex-wrap:nowrap}header b{flex:1 1 auto}header .tohome{font-size:0;gap:0}header img{width:40px;height:40px}
+:is(.plain.goback,.narrow>div:first-child>.plain:not(.bad)){background:#00696f;color:#fff;border-color:transparent;padding:8px 16px;text-shadow:none}
+main .head h1{font-size:23px;line-height:1.2}
+.bubble{width:54px;height:54px}body:has(.shoot) .bubble{display:none}
+.list>.card:has(>.who){padding:14px}.list>.card:has(>.who)>dl{grid-template-columns:1fr 1fr}
+.addtech{margin-bottom:10px}.lines li{padding-block:8px}
+.card:has(>.who .facebox)>.bar{flex-wrap:nowrap}.card:has(>.who .facebox)>.bar button{flex:1;padding-inline:6px;font-size:15.5px}
+}

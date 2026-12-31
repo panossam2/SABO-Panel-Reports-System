@@ -213,3 +213,5 @@ header>button{font-size:18.6px;line-height:1.15}header>button+button:not(.out){f
 main:not(.split) .fab{height:77.5px;min-height:0;padding-block:2px;font-size:41.8px;line-height:1.15;translate:0 -1.1px}
 .bubble{translate:0 25.1px}
 }
+/* the button to give feedback, white on computers */
+@media(min-width:621px){#feedback:not(:hover){background:#fff;color:#16191a}}

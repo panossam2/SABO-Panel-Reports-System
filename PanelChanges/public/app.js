@@ -1206,7 +1206,7 @@ function feedbackButton() {
     try { await api('feedback', { id: fb.id, text: fb.text.trim() }); } catch (x) { fail.textContent = x.message; fail.hidden = false; btn.disabled = false; return; }
     fb = { id: newId(), text: '', open: false, sent: true }; if (me.admin) await loadLists().catch(() => {}); render('feedback');
   };
-  return h('div.feedback', null, me.admin && h('button.new', { type: 'button', onclick: () => go('feedback') }, `Τα Feedback των χρηστών (${feedbacks.length})` + (freshFeedback() ? `, νέα: ${freshFeedback()}` : '')),
+  return h('div.feedback', null, me.admin && h('button.new', { type: 'button', onclick: () => go('feedback') }, 'Τα Feedback των χρηστών' + (freshFeedback() ? ` (${freshFeedback()})` : '')),
     h('button.new', { type: 'button', id: 'feedback', 'aria-expanded': String(fb.open), onclick: () => { fb.open = !fb.open; fb.sent = false; render(fb.open ? 'fb-text' : 'feedback'); } }, 'Δώσε Feedback. Τι να βελτιώσουμε;'),
     fb.sent && h('p.card', { role: 'status' }, 'Ευχαριστούμε! Το feedback σου στάλθηκε.'),
     fb.open && h('form.card', { onsubmit: send }, h('label.f', { for: 'fb-text' }, 'Γράψε εδώ.', h('textarea', { id: 'fb-text', rows: 4, required: true, maxlength: 2000, value: fb.text, oninput: e => { fb.text = e.target.value; } })),

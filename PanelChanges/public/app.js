@@ -1233,6 +1233,7 @@ function feedbackView() {
 const legal = () => h('footer', null, '© 2026 Panagiotis Samaras, Power Distribution Department. All rights reserved.');
 // signing out leaves nothing half-done behind: no unsent report, task, material, project or message, and no open lists or searches
 async function forgetAll(id) {
+  loaded = localKept = false; told = null; toldOf = ''; notices.replaceChildren();
   unfoldedOf = ''; try { localStorage.removeItem(openKey(id)); } catch {}
   clearTimeout(saving); draft = fixing = null; task = newTask(); material = newMaterial(); plan = null; editing = { id: '' }; edits.clear(); moving = {}; retask = {}; typed = {}; conv = null;
   for (const k in replies) delete replies[k];
@@ -1242,6 +1243,92 @@ async function forgetAll(id) {
   feedbacks = []; fb = { id: newId(), text: '', open: false, sent: false }; reports = []; tasks = []; materials = []; projects = []; requests = []; leads = []; techs = []; people = []; chats = [];
   try { const s = await store('readwrite'); await new Promise(ok => { const q = s.delete('draft'); q.onsuccess = q.onerror = ok; }); } catch {} // the report kept on the phone, with its photos
 }
+// ---------- notices inside the open app, and the sound of a finished task ----------
+// Everything that has happened, taken from the lists the app already has. What this person has not been told yet shows as a notice.
+const opened = Date.now(), toldHere = {}; // toldHere: the demo keeps no data after a reload, so neither what was told
+let told = null, toldOf = '', loaded = false; // loaded: the lists are complete, so what is missing from told is really new
+function happened() {
+  const eng = me.role === 'engineer', out = [], cut = s => s && s.length > 90 ? s.slice(0, 88) + '…' : s || '';
+  const add = (key, at, title, text, to, own, ring) => out.push({ key, at, title, text: cut(text), to, own, ring });
+  for (const r of reports) {
+    const mine = r.by.id === me.id, to = 'r-' + r.number, no = `#${r.number}`, what = [r.panel, r.now].filter(Boolean).join(': ');
+    if (mine) add('r' + r.number, r.at, `Η αναφορά ${no} στάλθηκε`, what, to, true);
+    else if (eng) add('r' + r.number, r.at, `Νέα αναφορά ${no} από ${r.by.name}`, what, to);
+    if (!eng && !mine) continue;
+    if (r.assigned?.id === me.id) add(`ra${r.number}.${r.assigned.at}`, r.assigned.at, `Σου ανατέθηκε η αναφορά ${no}`, 'Από ' + r.assigned.by, to, r.assigned.by === me.name);
+    if (r.noted) add(`rn${r.number}.${r.noted.at}`, r.noted.at, `Η αναφορά ${no} διαβάστηκε`, r.noted.name, to, r.noted.id === me.id);
+    for (const x of r.history) {
+      const own = x.name === me.name, key = `rh${r.number}.${x.at}`;
+      const title = { resolved: `Η αναφορά ${no} λύθηκε`, approved: `Η αναφορά ${no} εγκρίθηκε`, rejected: `Η αναφορά ${no} απορρίφθηκε`, withdrawn: `Η αναφορά ${no} αποσύρθηκε`, pending: `Η αναφορά ${no} άνοιξε ξανά` }[x.status];
+      if (title) add(key, x.at, title, x.name + (x.comment ? ': ' + x.comment : ''), to, own);
+      else add(key, x.at, `Νέο σχόλιο στην αναφορά ${no}`, `${x.name}: ${x.comment}`, to, own && 'quiet');
+    }
+  }
+  for (const t of tasks) {
+    const where = [t.panel, t.text].filter(Boolean).join(': ');
+    if (t.done) add(`td${t.id}.${t.done.at}`, t.done.at, 'Η εργασία ολοκληρώθηκε', `${t.done.id === me.id ? '' : t.done.name + ', '}${where}`, 'tasks', t.done.id === me.id, true);
+    else if ((t.team || (t.to ? [t.to] : [])).some(x => x.id === me.id)) add('ta' + t.id, t.at, 'Νέα εργασία για σένα', where, 'tasks', t.byId === me.id && 'quiet');
+  }
+  for (const m of materials) {
+    const name = (m.qty ? m.qty + ' x ' : '') + m.name;
+    if (eng) add('m' + m.id, m.at, `Λείπει υλικό, από ${m.by.name}`, name, 'materials', m.by.id === me.id && 'quiet');
+    for (const x of m.history) {
+      const title = { ordered: 'Το υλικό παραγγέλθηκε', replace: 'Το υλικό αντικαθίσταται', arrived: 'Το υλικό ήρθε' }[x.status];
+      if (title) add(`mh${m.id}.${x.at}`, x.at, title, name + (x.replacement ? ', με ' + x.replacement : ''), 'materials', x.name === me.name);
+    }
+  }
+  for (const c of chats) if (c.unread > 0 && c.last && c.last.by.id !== me.id) // the one being read now needs no notice
+    add(`c${c.id}.${c.last.at}`, c.last.at, (c.unread > 1 ? `${c.unread} νέα μηνύματα από ` : 'Νέο μήνυμα από ') + (c.id === 'all' ? `${c.last.by.name} (${c.name})` : c.name), c.last.text, 'c-' + c.id, inChat() && conv?.id === c.id && 'quiet');
+  return out;
+}
+const toldKey = id => 'told-' + id;
+function tellNew() {
+  if (!me || me.choose || !loaded) return;
+  const all = happened(); let fresh;
+  if (toldOf !== me.id || !told) {
+    toldOf = me.id; let kept = DEMO ? toldHere[me.id] : null;
+    if (!DEMO) try { kept = JSON.parse(localStorage.getItem(toldKey(me.id))); } catch {}
+    told = new Set(kept || all.filter(x => !DEMO || x.at < opened).map(x => x.key)); // the first time on a device, older things are not news
+  }
+  fresh = all.filter(x => !told.has(x.key)).sort((a, b) => b.at - a.at);
+  for (const x of fresh) told.add(x.key);
+  if (DEMO) toldHere[me.id] = [...told];
+  else if (fresh.length || !localKept) { localKept = true; try { localStorage.setItem(toldKey(me.id), JSON.stringify(all.map(x => x.key))); } catch {} }
+  const show = fresh.filter(x => x.own !== 'quiet'); if (!show.length) return;
+  if (show.some(x => x.ring)) chime();
+  show.sort((a, b) => !!b.ring - !!a.ring); // a finished task is never among the ones only counted
+  const few = show.length > 4 ? 3 : 4; // up to four fit; with more, three and how many are left
+  if (show.length > few) notice({ title: `Και άλλες ${show.length - few} ειδοποιήσεις`, text: 'Θα τις βρεις στις ενότητες επάνω.' });
+  show.slice(0, few).reverse().forEach(notice);
+}
+let localKept = false;
+const notices = h('div.notes', { role: 'status', 'aria-live': 'polite' });
+document.body.append(notices);
+function notice(x) {
+  const shut = () => el.remove();
+  const el = h('div.note' + (x.ring ? '.done-note' : ''), null, h('button.notego', { type: 'button', onclick: () => { shut(); if (x.to) go(x.to); } }, h('b', null, x.title), x.text && h('span.clip', null, x.text)),
+    h('button.noteshut', { type: 'button', 'aria-label': 'Κλείσιμο ειδοποίησης', onclick: shut }, '×'));
+  notices.prepend(el); while (notices.children.length > 4) notices.lastChild.remove();
+  let t = setTimeout(shut, 7000); // it waits while a finger, the mouse or the keyboard is on it
+  for (const e of ['pointerenter', 'focusin']) el.addEventListener(e, () => clearTimeout(t));
+  for (const e of ['pointerleave', 'focusout']) el.addEventListener(e, () => { clearTimeout(t); t = setTimeout(shut, 4000); });
+}
+// two short rising notes, made here so that no sound file is needed; phones allow sound only after the first touch
+let sound = null;
+const wake = () => { try { sound ||= new (window.AudioContext || window.webkitAudioContext)(); if (sound.state !== 'running') sound.resume().catch(() => {}); } catch {} };
+for (const e of ['pointerup', 'touchend', 'click', 'keydown']) document.addEventListener(e, wake, { capture: true, passive: true });
+async function chime() {
+  wake(); if (!sound) return;
+  try { if (sound.state !== 'running') await Promise.race([sound.resume(), new Promise(ok => setTimeout(ok, 600))]); } catch {}
+  if (sound.state !== 'running') return;
+  [[659.25, 0], [987.77, .14]].forEach(([hz, after]) => {
+    const at = sound.currentTime + .02 + after, o = sound.createOscillator(), g = sound.createGain();
+    o.type = 'triangle'; o.frequency.value = hz;
+    g.gain.setValueAtTime(.0001, at); g.gain.exponentialRampToValueAtTime(.35, at + .015); g.gain.exponentialRampToValueAtTime(.0001, at + .5);
+    o.connect(g).connect(sound.destination); o.start(at); o.stop(at + .55);
+  });
+}
+
 let lastRoute;
 function render(focusId) {
   const route = location.hash.slice(1), caret = focusId && document.getElementById(focusId)?.selectionStart;
@@ -1274,6 +1361,7 @@ function render(focusId) {
     h('button.out', { onclick: async () => { try { const out = await api('logout', {}); const id = me.id; keepCred(out?.kept); me = null; await forgetAll(id); auth = 'login'; history.replaceState(null, '', location.pathname); } catch (e) { note = e.message; } render(); } }, 'Έξοδος')), nav, body, legal(), ...(!talk && route !== 'chat' ? [bubble()] : []));
   if (route !== lastRoute) { scrollTo(0, 0); lastRoute = route; }
   if (talk) { const ul = document.getElementById('msgs'); ul.scrollTop = ul.scrollHeight; } // the newest message, while the top bar stays where it is
+  tellNew();
   if (focusId) { const el = document.getElementById(focusId); el?.focus(); if (caret != null && el?.type !== 'radio') try { el.setSelectionRange(caret, caret); } catch {} }
 }
 document.addEventListener('touchstart', () => {}, { passive: true }); // lets iPhones show a button being pressed
@@ -1284,7 +1372,8 @@ async function refresh() {
   try {
     const all = () => JSON.stringify([reports, tasks, materials, projects, leads, chats, requests, feedbacks.map(f => [f.id, f.fresh]), people.filter(u => u.pending).map(u => u.id)]), was = all();
     if (!busy) await loadLists();
-    reports = await api('reports');
+    reports = await api('reports'); loaded = true;
+    tellNew();
     if (all() === was) return;
     showUnread(); showWaiting();
     if (location.hash.startsWith('#c-') && conv) return; // an open conversation updates itself
@@ -1294,11 +1383,12 @@ async function refresh() {
   } catch {}
 }
 async function start() {
+  loaded = false;
   try { me = await api('me'); note = ''; }
   catch (e) { if (e.status !== 401) { app.replaceChildren(h('main', null, h('div.narrow', null, h('h1', null, 'SABO Panel Reports System'), h('p', null, e.message), h('button.main', { onclick: start }, 'Δοκίμασε ξανά'))), legal()); return; } me = null; }
   if (!me) { try { const s = await api('setup'); needSetup = s.setup; if (!DEMO) trial = !!s.trial; if (needSetup) auth = 'signup'; else if (!cred.name && !cred.password) keepCred(s.kept); } catch {} }
   if (me && !DEMO) trial = !!me.trial;
-  if (me && !me.choose) { draft ||= await loadDraft(); try { reports = await api('reports'); await loadLists(); } catch (e) { note = e.message; } if (location.hash === '#people') loadPeople(); checkPush().then(() => { if (pushOn && !location.hash) render(); }).catch(() => {}); }
+  if (me && !me.choose) { draft ||= await loadDraft(); try { reports = await api('reports'); await loadLists(); loaded = true; } catch (e) { note = e.message; } if (location.hash === '#people') loadPeople(); checkPush().then(() => { if (pushOn && !location.hash) render(); }).catch(() => {}); }
   render();
 }
 if (!DEMO && 'serviceWorker' in navigator) {

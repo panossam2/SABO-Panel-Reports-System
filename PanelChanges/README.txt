@@ -24,6 +24,7 @@ WHAT IT DOES
     control writes to everyone except each other. Engineers also have a
     group chat of their own.
   - Notifications: the phone shows new reports, answers, tasks and requests.
+    The open app also shows them at the top, and a finished task makes a sound.
   - Feedback: anyone writes what to improve, at the end of their profile. Only
     the admin (the first engineer account) reads it in the app and is notified.
     Each one is also saved as a text file in the folder "Feedback" in OneDrive.

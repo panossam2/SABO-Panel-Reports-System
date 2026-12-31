@@ -778,7 +778,11 @@ async function api(req, res, url) {
     else throw new Stop(404, 'Δεν βρέθηκε');
     saveList('checklist.json', next); tasks = next;
     log(user, p[2] !== 'done' ? 'Διέγραψε εργασία' : b.done ? 'Έγινε η εργασία' : 'Η εργασία δεν έγινε τελικά', t, t.text);
-    if (p[2] === 'done' && b.done) present(user, t.projectId);
+    if (p[2] === 'done' && b.done) {
+      present(user, t.projectId);
+      notify([...new Set([...responsible(t.projectId), t.byId, ...crewOf(t).map(x => x.id)])].filter(id => id && id !== user.id), { // its engineers, who added it and the others it was given to
+        title: 'Ολοκληρώθηκε εργασία' + (t.panel ? ': ' + panelName(t) : ''), body: user.name + ': ' + t.text.slice(0, 140), to: 'tasks', tag: 'task-' + t.id });
+    }
     return { ok: true };
   }
 

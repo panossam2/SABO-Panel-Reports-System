@@ -231,7 +231,6 @@ main .head h1{font-size:23px;line-height:1.2}
 .msgfoot{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .msgbin{position:relative;width:26px;min-height:26px;padding:0;border:0;border-radius:6px;background:none;color:inherit;opacity:.8;display:grid;place-items:center}.msgbin::after{content:"";position:absolute;inset:-9px}
 .msgbin svg{width:17px;height:17px}@media(hover:hover){.msgbin:not(:disabled):hover{background:#ffffff2e;color:inherit;opacity:1;box-shadow:none;transform:none}}
-.msgs .gonemsg{background:color-mix(in srgb,var(--card) 82%,transparent);color:var(--ink)}.gonemsg>span{font-style:italic;opacity:.8}
 /* on every screen the cards in people are compact: role and phone stand side by side */
 .list>.card:has(>.who){padding:14px}.list>.card:has(>.who)>dl{grid-template-columns:1fr 1fr}.list>.card>.bar:empty{display:none}
 /* a project's card: no gap between its text and its buttons, and on computers the pencil stands above "delete" */

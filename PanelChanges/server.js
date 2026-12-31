@@ -69,7 +69,7 @@ let chat = loadPrivate('chat.json', { last: 0, rooms: {}, read: {} }); // rooms:
 const saveChat = next => { savePrivate('chat.json', next); chat = next; };
 const CHAT_PICS = path.join(PRIVATE, 'chat-photos'), chatPic = (n, i) => path.join(CHAT_PICS, `${n}-${i}.jpg`); // n: the number of the message
 fs.mkdirSync(CHAT_PICS, { recursive: true });
-const says = m => m.gone ? 'Το μήνυμα διαγράφηκε' : m.text || (m.photos > 1 ? m.photos + ' φωτογραφίες' : 'Φωτογραφία'); // in the list and the notification
+const says = m => m.text || (m.photos > 1 ? m.photos + ' φωτογραφίες' : 'Φωτογραφία'); // in the list and the notification
 const roomKey = (me, other) => other === 'all' ? 'all' : [me, other].sort().join('~');
 let keys = loadPrivate('push-keys.json', null);
 if (!keys) savePrivate('push-keys.json', keys = webpush.generateVAPIDKeys());
@@ -881,12 +881,12 @@ async function api(req, res, url) {
     const shown = key => { const from = chat.cleared?.[user.id]?.[key] || 0; return (chat.rooms[key] || []).filter(m => m.n > from); }; // without what this person has deleted from his own list
     const dropPics = m => { for (let i = 1; i <= (m.photos || 0); i++) fs.rmSync(chatPic(m.n, i), { force: true }); };
     if (GET && !p[1]) return [...(engineer ? [{ id: 'all', name: 'Power Distribution Team' }] : []), ...others.map(u => ({ id: u.id, name: u.name, role: u.role, face: u.face || 0 }))].map(x => {
-      const key = roomKey(user.id, x.id), list = shown(key), last = list.at(-1);
-      return { ...x, unread: list.filter(m => m.n > seen(key) && m.by.id !== user.id && !m.gone).length, last: last && { n: last.n, by: last.by, text: says(last).slice(0, 120), at: last.at } };
+      const key = roomKey(user.id, x.id), list = shown(key).filter(m => !m.gone), last = list.at(-1);
+      return { ...x, unread: list.filter(m => m.n > seen(key) && m.by.id !== user.id).length, last: last && { n: last.n, by: last.by, text: says(last).slice(0, 120), at: last.at } };
     });
     if (p[1] === 'all') onlyEngineer(); else if (!others.some(u => u.id === p[1])) throw new Stop(404, 'Δεν βρέθηκε');
     const key = roomKey(user.id, p[1]), list = shown(key);
-    if (req.method === 'DELETE' && p[2]) { // a message, by its sender: it goes for everyone and a line stays in its place
+    if (req.method === 'DELETE' && p[2]) { // a message, by its sender: it goes for everyone; only its number stays here, so that open conversations learn of it
       const m = list.find(x => x.n === Number(p[2])); if (!m) throw new Stop(404, 'Δεν βρέθηκε');
       if (m.by.id !== user.id) throw new Stop(403, 'Διαγράφεις μόνο τα δικά σου μηνύματα');
       if (m.gone) return { ok: true };
@@ -912,8 +912,8 @@ async function api(req, res, url) {
       const last = list.at(-1)?.n || 0;
       if (last > seen(key)) saveChat({ ...chat, read: { ...chat.read, [user.id]: { ...chat.read[user.id], [key]: last } } });
       const after = Number(url.searchParams.get('after')) || 0;
-      const since = url.searchParams.has('since') ? Number(url.searchParams.get('since')) || 0 : Infinity; // also those deleted after the last one the app knows of
-      return list.filter(m => m.n > after || m.gone > since).slice(-300);
+      const since = url.searchParams.has('since') ? Number(url.searchParams.get('since')) || 0 : Infinity; // with it also those deleted since, among the ones the app has, to take them away
+      return list.filter(m => m.gone ? m.gone > since && m.n <= after : m.n > after).slice(-300);
     }
     if (POST) {
       const b = await readBody(req, 30e6), id = str(b.id, 40), text = str(b.text, 2000), photos = jpegs(b.photos);

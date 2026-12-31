@@ -221,7 +221,6 @@ header{flex-wrap:nowrap}header b{flex:1 1 auto}header .tohome{font-size:0;gap:0}
 :is(.plain.goback,.narrow>div:first-child>.plain:not(.bad)){background:#00696f;color:#fff;border-color:transparent;padding:8px 16px;text-shadow:none}
 main .head h1{font-size:23px;line-height:1.2}
 .bubble{width:54px;height:54px}body:has(.shoot) .bubble{display:none}
-.list>.card:has(>.who){padding:14px}.list>.card:has(>.who)>dl{grid-template-columns:1fr 1fr}
 .addtech{margin-bottom:10px}.lines li{padding-block:8px}
 .card:has(>.who .facebox)>.bar{flex-wrap:nowrap}.card:has(>.who .facebox)>.bar button{flex:1;padding-inline:6px;font-size:15.5px}
 }
@@ -230,3 +229,5 @@ main .head h1{font-size:23px;line-height:1.2}
 .msgbin{position:relative;width:26px;min-height:26px;padding:0;border:0;border-radius:6px;background:none;color:inherit;opacity:.8;display:grid;place-items:center}.msgbin::after{content:"";position:absolute;inset:-9px}
 .msgbin svg{width:17px;height:17px}@media(hover:hover){.msgbin:not(:disabled):hover{background:#ffffff2e;color:inherit;opacity:1;box-shadow:none;transform:none}}
 .msgs .gonemsg{background:color-mix(in srgb,var(--card) 82%,transparent);color:var(--ink)}.gonemsg>span{font-style:italic;opacity:.8}
+/* on every screen the cards in people are compact: role and phone stand side by side */
+.list>.card:has(>.who){padding:14px}.list>.card:has(>.who)>dl{grid-template-columns:1fr 1fr}.list>.card>.bar:empty{display:none}

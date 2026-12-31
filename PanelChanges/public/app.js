@@ -549,12 +549,13 @@ function turnWork(id) {
   const all = openWorks(); if (!all.delete(id)) all.add(id);
   try { localStorage.setItem(openKey(me.id), JSON.stringify([...all])); } catch {}
 }
+// pressing the project itself opens and closes its panels; the pencil beside it, only for engineers, opens the project to change it
+const foldProps = p => ({ id: 'wp-' + p.id, 'aria-expanded': String(openWorks().has(p.id)), onclick: () => { turnWork(p.id); render('wp-' + p.id); } });
 function workRow(p, row, acts) { // acts: finish and delete, only for engineers
-  if (p.panels.length < 2) return acts ? h('li.work', null, row, acts) : h('li', null, row);
-  const open = openWorks().has(p.id), id = 'wp-' + p.id;
+  if (!acts && p.panels.length < 2) return h('li', null, row);
   return h('li.work', null, row,
-    h('button.plain.tog', { type: 'button', id, 'aria-expanded': String(open), 'aria-label': 'Πίνακες: ' + p.name, onclick: () => { turnWork(p.id); render(id); } }), acts,
-    open && h('ul.lines', null, p.panels.map(x => { const d = p.details?.find(y => y.code === x), more = [d?.title, d?.order].filter(Boolean).join(' / '); return h('li.pline', null, h('span', null, x, more && h('small.soft', null, more))); })));
+    acts && h('button.pen', { type: 'button', 'aria-label': 'Επεξεργασία έργου: ' + p.name, title: 'Επεξεργασία', onclick: () => go('p-' + p.id) }, penIcon()), acts,
+    openWorks().has(p.id) && h('ul.lines', null, !p.panels.length && h('li.pline', null, h('span.soft', null, 'Δεν έχει πίνακες ακόμα.')), p.panels.map(x => { const d = p.details?.find(y => y.code === x), more = [d?.title, d?.order].filter(Boolean).join(' / '); return h('li.pline', null, h('span', null, x, more && h('small.soft', null, more))); })));
 }
 function workActs(p) {
   const path = 'projects/' + p.id, text = p.done ? 'Τρέχει ξανά' : 'Ολοκλήρωση έργου';
@@ -564,7 +565,8 @@ function workActs(p) {
 // what technicians and quality control read about a project, right in the list; only engineers open it, to change it
 function projectFacts(p) {
   const item = (t, ...d) => h('div', null, h('dt', null, t), h('dd', null, ...d));
-  return h('div.facts', null, h('h2', null, p.name), h('dl', null, p.done && item('Ολοκληρώθηκε', time(p.done)), item(leadsLabel(p), leadNames(p)),
+  const folds = p.panels.length > 1 && { ...foldProps(p), role: 'button', tabindex: '0', onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click(); } } };
+  return h('div.facts', folds || null, h('h2', null, p.name), h('dl', null, p.done && item('Ολοκληρώθηκε', time(p.done)), item(leadsLabel(p), leadNames(p)),
     item('Υπεύθυνοι τεχνικοί', p.techs.length ? p.techs.map(t => h('div', null, crewName(t), h('small.soft', null, ' από ' + time(t.at)))) : 'Κανένας ακόμα'),
     p.panels.length === 1 ? item('Πίνακας', panelName({ projectId: p.id, panel: p.panels[0] })) : item('Πίνακες', p.panels.length ? String(p.panels.length) : 'Κανένας ακόμα')));
 }
@@ -586,7 +588,7 @@ function projectsView() {
           h('button', { type: 'button', onclick: () => { plan.rows.push(newPanel()); render(`pr-${plan.rows.length - 1}-code`); } }, 'Προσθήκη κι άλλου πίνακα'),
           h('p.soft', null, 'Μπορείς να επικολλήσεις πολλούς μαζί από Excel, στο πεδίο «Κωδικός».'),
           fileBox(plan, 'pr', plan.rows.map(x => x.code).filter(Boolean), x => { x.saved = true; render(); })), h('button.main', null, 'Δημιουργία έργου'))),
-    ...[shown, done].map(some => h('ul.list', null, some.map(p => workRow(p, !eng ? projectFacts(p) : h('button.row', { onclick: () => go('p-' + p.id) }, h('span', null, h('b', null, p.name), h('span', null, leadsLabel(p) + ': ' + leadNames(p)),
+    ...[shown, done].map(some => h('ul.list', null, some.map(p => workRow(p, !eng ? projectFacts(p) : h('button.row', foldProps(p), h('span', null, h('b', null, p.name), h('span', null, leadsLabel(p) + ': ' + leadNames(p)),
       h('small.soft', null, [p.done && 'Ολοκληρώθηκε', p.panels.length === 1 ? '1 πίνακας' : `${p.panels.length} πίνακες`, p.techs.length ? 'Τεχνικοί: ' + p.techs.map(crewName).join(', ') : 'Κανένας τεχνικός ακόμα'].filter(Boolean).join('. ')))), eng && workActs(p))))).flatMap((ul, i) => i ? h('details.panel', { open: showDone, ontoggle: e => { showDone = e.target.open; } }, h('summary', null, h('span', null, h('b', null, `Ολοκληρωμένα Έργα (${done.length})`))), done.length ? ul : h('p.soft.none', null, 'Δεν έχει ολοκληρωθεί κάποιο έργο ακόμα.')) : [shown.length > 0 && ul,
     !shown.length && h('div.card', null, h('h2', null, mine ? 'Δεν έχεις έργο που τρέχει' : 'Δεν τρέχει κάποιο έργο'), h('p.soft', null, mine && kept.length ? 'Εδώ εμφανίζονται τα έργα που συμμετέχεις. Όλα του τμήματος είναι στα «Συνολικά Έργα».' : eng ? 'Φτιάξε το πρώτο έργο πιο πάνω.' : 'Τα έργα που ανοίγει ο μελετητής εμφανίζονται εδώ.'))]));
 }

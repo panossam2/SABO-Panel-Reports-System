@@ -64,13 +64,16 @@ dialog.ask button:not(:disabled):hover{background:color-mix(in srgb,var(--act) 1
 dialog.ask .good:not(:disabled):hover{background:color-mix(in srgb,#17864a 86%,#000);color:#fff}
 dialog.ask .bad:not(:disabled):hover{background:color-mix(in srgb,var(--no) 86%,#000);color:light-dark(#fff,#2a0805)}
 }
-/* a project with several panels: the button beside it opens and closes them */
+/* a project: pressing it opens and closes its panels, the pencil beside it changes it */
 .work{display:flex;flex-wrap:wrap;align-items:stretch;background:var(--card);border-radius:8px}
 .work .row{flex:1 1 0;width:auto;background:none}.work .row:not(:disabled):hover{border-color:transparent;transform:none}
-.work .tog{flex:none;display:flex;align-items:center;justify-content:center;min-width:56px;padding:8px 16px}
-.work .tog::after{content:"";width:10px;height:10px;margin-bottom:5px;border:solid;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}.work .tog[aria-expanded=true]::after{transform:rotate(-135deg);margin-bottom:-6px}
+.work>.pen{align-self:center;margin-right:8px}.work .facts[role=button]{cursor:pointer}
+@media(hover:hover){.work .facts[role=button]:hover{background:color-mix(in srgb,var(--act) 7%,var(--card))}}
 .work .lines{flex:1 1 100%;padding:0 14px 4px;border-top:1px solid var(--line)}.work .lines li:last-child{border:0}
 .work .acts{flex:1 1 100%;padding:0 14px 12px}.work .acts>.end{margin-left:0}
+/* finish a project: green letters without a fill, filled only under the mouse */
+.work .acts>.good{background:none;color:var(--ok);border-color:var(--ok)}
+@media(hover:hover){.work .acts>.good:not(:disabled):hover{background:var(--ok);color:light-dark(#fff,#062012);border-color:var(--ok)}}
 /* delete stands apart, at the right edge */
 .work .acts>.bad,.asks .bar>.bad{margin-left:auto}.asks .pline>.bar{flex:1 1 100%}
 .facts{flex:1 1 0;display:grid;gap:12px;padding:14px;background:var(--card);border-radius:8px;overflow-wrap:anywhere}
@@ -231,3 +234,5 @@ main .head h1{font-size:23px;line-height:1.2}
 .msgs .gonemsg{background:color-mix(in srgb,var(--card) 82%,transparent);color:var(--ink)}.gonemsg>span{font-style:italic;opacity:.8}
 /* on every screen the cards in people are compact: role and phone stand side by side */
 .list>.card:has(>.who){padding:14px}.list>.card:has(>.who)>dl{grid-template-columns:1fr 1fr}.list>.card>.bar:empty{display:none}
+/* a project's card: no gap between its text and its buttons, and on computers the pencil stands above "delete" */
+.work:has(>.acts)>.row{padding-bottom:6px;box-shadow:none}.work .acts{padding-top:4px}@media(min-width:621px){.work>.pen{margin-right:33px}}

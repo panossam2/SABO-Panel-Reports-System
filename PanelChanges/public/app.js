@@ -937,9 +937,26 @@ function showUnread() {
   if (!old || count(old) === count(now)) return;
   const focused = document.activeElement === old; old.replaceWith(now); if (focused) now.focus();
 }
+// asks once more before something in the chat is deleted; stays open and says why if it fails
+function askChat(title, lines, work) {
+  const fail = h('p.err', { role: 'alert' });
+  const d = h('dialog.ask', { onclose: () => d.remove(), 'aria-labelledby': 'ask-title' }, h('h2', { id: 'ask-title' }, title), lines, fail,
+    h('div.bar', null, h('button.bad', { type: 'button', onclick: async e => { const btn = e.currentTarget; btn.disabled = true; fail.textContent = ''; try { await work(); d.close(); } catch (x) { btn.disabled = false; fail.textContent = x.message; } } }, 'Διαγραφή'), h('button', { type: 'button', autofocus: true, onclick: () => d.close() }, 'Άκυρο')));
+  document.body.append(d); d.showModal();
+}
+const dropChat = c => askChat('Διαγραφή συνομιλίας;', [h('p', null, h('b', null, crewName(c))), h('p.soft', null, 'Θα φύγει μόνο από τη δική σου λίστα. Ο συνομιλητής σου θα τη βλέπει ακόμα.')], async () => {
+  await api('chat/' + c.id, { upTo: c.last.n }, 'DELETE');
+  delete typed[c.id]; if (conv?.id === c.id) conv = null; await loadLists().catch(() => {});
+  if (location.hash === '#chat') render(); else showUnread();
+});
+const dropMessage = m => { const c = conv; askChat('Διαγραφή μηνύματος;', [m.text && h('p.clip', null, m.text), h('p.soft', null, 'Θα σβηστεί για όλους στη συνομιλία. Αν κάποιος το διάβασε ή το είδε σε ειδοποίηση, αυτό δεν αλλάζει.')], async () => {
+  try { await api(`chat/${c.id}/${m.n}`, {}, 'DELETE'); } catch (x) { if (x.status !== 404) throw x; }
+  await pull(); refresh();
+}); };
 function chatsView(small) { // small: inside the small window
   const row = c => h('li', null, h('button.row', { 'data-chat': c.id, onclick: () => small ? openMini(c.id) : go('c-' + c.id) }, c.id !== 'all' && face(c), h('span.grow', null, h('b', null, c.unread > 0 ? crewName(c) : c.name),
-    h('span.clip', null, c.last ? (c.last.by.id === me.id ? 'Εσύ: ' : c.id === 'all' ? c.last.by.name + ': ' : '') + c.last.text : 'Κανένα μήνυμα ακόμα'), c.last && h('small.soft', null, time(c.last.at))), c.unread > 0 && h('span.count', null, c.unread > 99 ? '99+' : c.unread)));
+    h('span.clip', null, c.last ? (c.last.by.id === me.id ? 'Εσύ: ' : c.id === 'all' ? c.last.by.name + ': ' : '') + c.last.text : 'Κανένα μήνυμα ακόμα'), c.last && h('small.soft', null, time(c.last.at))), c.unread > 0 && h('span.count', null, c.unread > 99 ? '99+' : c.unread)),
+    c.id !== 'all' && c.last && h('button.trash', { type: 'button', title: 'Διαγραφή', 'aria-label': 'Διαγραφή συνομιλίας: ' + c.name, onclick: () => dropChat(c) }, binIcon())); // the group chat always stays
   const eng = me.role === 'engineer', groups = [['Μελετητές', 'engineer'], ['Τεχνικοί', 'technician'], ['Μηχανικοί Ελέγχου Ποιότητας', 'quality']];
   const started = c => c.last || typed[c.id]?.text.trim() || typed[c.id]?.photos.length; // someone just chosen joins the list with the first message, or with one left unsent
   const talks = role => chats.filter(c => c.id !== 'all' && c.role === role && started(c)).sort((a, b) => (b.unread > 0) - (a.unread > 0) || (b.last?.at || 0) - (a.last?.at || 0) || a.name.localeCompare(b.name, 'el')); // unread ones first in their own group
@@ -952,10 +969,11 @@ function chatsView(small) { // small: inside the small window
     !eng && !chats.some(started) && h('p.soft', null, 'Δεν έχεις συνομιλίες ακόμα.'),
     groups.map(([title, role]) => [title, talks(role)]).flatMap(([title, list]) => list.length > 0 && [h('h2', null, title), h('ul.list', null, list.map(row))]));
 }
-const message = m => h('li' + (m.by.id === me.id ? '.mine' : ''), null, conv.id === 'all' && m.by.id !== me.id && h('b', null, m.by.name), m.photos > 0 && h('div.photos' + (m.photos > 1 ? '' : '.one'), null, Array.from({ length: m.photos }, (_, i) => {
+const message = m => h('li' + (m.by.id === me.id ? '.mine' : '') + (m.gone ? '.gonemsg' : ''), { 'data-n': m.n }, conv.id === 'all' && m.by.id !== me.id && h('b', null, m.by.name), m.photos > 0 && h('div.photos' + (m.photos > 1 ? '' : '.one'), null, Array.from({ length: m.photos }, (_, i) => {
   const src = `api/chat/${conv.id}/${m.n}/${i + 1}`, alt = `Φωτογραφία ${i + 1}, ${m.by.name}`;
   return h('button', { type: 'button', 'aria-label': 'Άνοιγμα: ' + alt, onclick: () => showPhoto(src, alt) }, h('img', { src, alt: '', loading: 'lazy' }));
-})), m.text && h('span', null, m.text), h('small', null, time(m.at)));
+})), (m.text || m.gone) && h('span', null, m.gone ? 'Το μήνυμα διαγράφηκε' : m.text), m.by.id === me.id && !m.gone
+  ? h('div.msgfoot', null, h('small', null, time(m.at)), h('button.msgbin', { type: 'button', title: 'Διαγραφή', 'aria-label': 'Διαγραφή μηνύματος: ' + (m.text || 'φωτογραφία').slice(0, 60), onclick: () => dropMessage(m) }, binIcon())) : h('small', null, time(m.at)));
 // a drawing on top of a photo, before it is sent: by hand, or a line, a circle or a square that is moved and made bigger or smaller
 // done gets the new picture and what is needed to go on changing it; again, for a photo just taken: back to the camera
 const INKS = [['#ff2d20', 'Κόκκινο'], ['#ffd400', 'Κίτρινο'], ['#19c2ff', 'Γαλάζιο'], ['#ffffff', 'Λευκό'], ['#111111', 'Μαύρο']];
@@ -1118,11 +1136,13 @@ function pull(own) { // fetches only what is new and adds it, so the text being 
   return pulling = pulling.then(async () => {
     const c = conv;
     if (!c || !inChat() || document.hidden) return;
-    const fresh = await api(`chat/${c.id}?after=${c.list.at(-1)?.n || 0}`);
-    const first = !c.loaded; c.loaded = true; c.list.push(...fresh);
+    const upTo = c.list.at(-1)?.n || 0, got = await api(`chat/${c.id}?after=${upTo}&since=${Math.max(0, ...c.list.map(m => m.gone || 0))}`);
+    const fresh = got.filter(m => m.n > upTo), gone = got.filter(m => m.n <= upTo); // gone: shown here, and deleted since by their sender
+    const first = !c.loaded; c.loaded = true; c.list = [...c.list.map(m => gone.find(x => x.n === m.n) || m), ...fresh];
     const info = chats.find(x => x.id === c.id); if (info) info.unread = 0; showUnread();
     const ul = document.getElementById('msgs');
     if (c !== conv || !ul) return;
+    for (const m of gone) ul.querySelector(`[data-n="${m.n}"]`)?.replaceWith(message(m));
     const end = ul, low = end.scrollHeight - end.scrollTop - end.clientHeight < 160; // only the messages scroll, never the page
     if (first && !c.list.length) ul.replaceChildren(h('li.none', null, 'Κανένα μήνυμα ακόμα'));
     else if (fresh.length) { ul.querySelector('.none')?.remove(); ul.append(...fresh.map(message)); }

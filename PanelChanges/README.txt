@@ -22,7 +22,8 @@ WHAT IT DOES
   - Materials: a list of what is missing for each panel, until it arrives.
   - Chat: engineers and technicians write to everyone, with photos. Quality
     control writes to everyone except each other. Engineers also have a
-    group chat of their own.
+    group chat of their own. Anyone deletes a message he sent, for everyone,
+    and a conversation from his own list, but not the group chat.
   - Notifications: the phone shows new reports, answers, tasks and requests.
     The open app also shows them at the top, and a finished task makes a sound.
   - Feedback: anyone writes what to improve, at the end of their profile. Only

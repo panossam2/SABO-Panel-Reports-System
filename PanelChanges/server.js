@@ -61,11 +61,11 @@ const KEEP = 400 * 864e5; // renewed at every sign-in and sign-out; browsers kee
 let kept = loadPrivate('kept.json', []); // {hash,userId,at}, at: when the password was last typed
 let subs = loadPrivate('subscriptions.json', []); // {userId,session,sub}
 // the chat, kept in ./private because the OneDrive folder may be shared
-let chat = loadPrivate('chat.json', { last: 0, rooms: {}, read: {} }); // rooms: {key:[{n,id,by:{id,name},text,photos?,at}]}, read: {userId:{key:n}}
+let chat = loadPrivate('chat.json', { last: 0, rooms: {}, read: {} }); // rooms: {key:[{n,id,by:{id,name},text,photos?,at,gone?}]}, read: {userId:{key:n}}, cleared: {userId:{key:n}}; gone: when its sender deleted it
 const saveChat = next => { savePrivate('chat.json', next); chat = next; };
 const CHAT_PICS = path.join(PRIVATE, 'chat-photos'), chatPic = (n, i) => path.join(CHAT_PICS, `${n}-${i}.jpg`); // n: the number of the message
 fs.mkdirSync(CHAT_PICS, { recursive: true });
-const says = m => m.text || (m.photos > 1 ? m.photos + ' φωτογραφίες' : 'Φωτογραφία'); // in the list and the notification
+const says = m => m.gone ? 'Το μήνυμα διαγράφηκε' : m.text || (m.photos > 1 ? m.photos + ' φωτογραφίες' : 'Φωτογραφία'); // in the list and the notification
 const roomKey = (me, other) => other === 'all' ? 'all' : [me, other].sort().join('~');
 let keys = loadPrivate('push-keys.json', null);
 if (!keys) savePrivate('push-keys.json', keys = webpush.generateVAPIDKeys());
@@ -870,12 +870,29 @@ async function api(req, res, url) {
   if (p[0] === 'chat') { // one room for all engineers, and one for each pair of people; engineers and technicians write to everyone, quality control to everyone except each other
     const others = users.filter(u => !u.pending && u.id !== user.id && (user.role !== 'quality' || u.role !== 'quality'));
     const seen = key => chat.read[user.id]?.[key] || 0;
+    const shown = key => { const from = chat.cleared?.[user.id]?.[key] || 0; return (chat.rooms[key] || []).filter(m => m.n > from); }; // without what this person has deleted from his own list
+    const dropPics = m => { for (let i = 1; i <= (m.photos || 0); i++) fs.rmSync(chatPic(m.n, i), { force: true }); };
     if (GET && !p[1]) return [...(engineer ? [{ id: 'all', name: 'Power Distribution Team' }] : []), ...others.map(u => ({ id: u.id, name: u.name, role: u.role, face: u.face || 0 }))].map(x => {
-      const key = roomKey(user.id, x.id), list = chat.rooms[key] || [], last = list.at(-1);
-      return { ...x, unread: list.filter(m => m.n > seen(key) && m.by.id !== user.id).length, last: last && { by: last.by, text: says(last).slice(0, 120), at: last.at } };
+      const key = roomKey(user.id, x.id), list = shown(key), last = list.at(-1);
+      return { ...x, unread: list.filter(m => m.n > seen(key) && m.by.id !== user.id && !m.gone).length, last: last && { n: last.n, by: last.by, text: says(last).slice(0, 120), at: last.at } };
     });
     if (p[1] === 'all') onlyEngineer(); else if (!others.some(u => u.id === p[1])) throw new Stop(404, 'Δεν βρέθηκε');
-    const key = roomKey(user.id, p[1]), list = chat.rooms[key] || [];
+    const key = roomKey(user.id, p[1]), list = shown(key);
+    if (req.method === 'DELETE' && p[2]) { // a message, by its sender: it goes for everyone and a line stays in its place
+      const m = list.find(x => x.n === Number(p[2])); if (!m) throw new Stop(404, 'Δεν βρέθηκε');
+      if (m.by.id !== user.id) throw new Stop(403, 'Διαγράφεις μόνο τα δικά σου μηνύματα');
+      if (m.gone) return { ok: true };
+      saveChat({ ...chat, rooms: { ...chat.rooms, [key]: chat.rooms[key].map(x => x === m ? { n: m.n, id: m.id, by: m.by, text: '', at: m.at, gone: Date.now() } : x) } });
+      dropPics(m); return { ok: true };
+    }
+    if (req.method === 'DELETE') { // a conversation, only from this person's own list; what both have deleted leaves the disk too
+      if (p[1] === 'all') throw new Stop(403, 'Η ομαδική συνομιλία δεν διαγράφεται');
+      const b = await readBody(req, 1000), room = chat.rooms[key] || [], last = room.at(-1)?.n || 0, upTo = Number.isInteger(b.upTo) && b.upTo > 0 ? Math.min(b.upTo, last) : last; // upTo: the newest one he saw, so that one arriving meanwhile is not lost
+      const cleared = { ...chat.cleared, [user.id]: { ...chat.cleared?.[user.id], [key]: Math.max(upTo, chat.cleared?.[user.id]?.[key] || 0) } };
+      const both = Math.min(cleared[user.id][key], cleared[p[1]]?.[key] || 0), old = room.filter(m => m.n <= both);
+      saveChat({ ...chat, cleared, rooms: { ...chat.rooms, [key]: room.filter(m => m.n > both) } });
+      old.forEach(dropPics); return { ok: true };
+    }
     if (GET && p[2]) { // a photo, only for those in the conversation
       const m = list.find(x => x.n === Number(p[2])), i = Number(p[3]);
       if (!m || !Number.isInteger(i) || i < 1 || i > (m.photos || 0)) throw new Stop(404, 'Δεν βρέθηκε');
@@ -887,7 +904,8 @@ async function api(req, res, url) {
       const last = list.at(-1)?.n || 0;
       if (last > seen(key)) saveChat({ ...chat, read: { ...chat.read, [user.id]: { ...chat.read[user.id], [key]: last } } });
       const after = Number(url.searchParams.get('after')) || 0;
-      return list.filter(m => m.n > after).slice(-300);
+      const since = url.searchParams.has('since') ? Number(url.searchParams.get('since')) || 0 : Infinity; // also those deleted after the last one the app knows of
+      return list.filter(m => m.n > after || m.gone > since).slice(-300);
     }
     if (POST) {
       const b = await readBody(req, 30e6), id = str(b.id, 40), text = str(b.text, 2000), photos = jpegs(b.photos);
@@ -898,7 +916,7 @@ async function api(req, res, url) {
       const n = chat.last + 1, m = { n, id, by: { id: user.id, name: user.name }, text, ...(photos.length && { photos: photos.length }), at: Date.now() }, full = [...now, m];
       photos.forEach((x, i) => save(chatPic(n, i + 1), x)); // the photos first, so a message never points at one that is missing
       saveChat({ ...chat, last: n, rooms: { ...chat.rooms, [key]: full.slice(-2000) } });
-      for (const old of full.slice(0, -2000)) for (let i = 1; i <= (old.photos || 0); i++) fs.rmSync(chatPic(old.n, i), { force: true });
+      full.slice(0, -2000).forEach(dropPics);
       const all = p[1] === 'all';
       notify(all ? others.filter(u => u.role === 'engineer').map(u => u.id) : [p[1]], { title: all ? user.name + ', σε όλους' : user.name, body: says(m).slice(0, 160), to: 'c-' + (all ? 'all' : user.id) });
       return { ok: true };

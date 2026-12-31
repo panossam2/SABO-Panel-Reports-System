@@ -1,7 +1,7 @@
 {
   "name": "SABO Panel Reports System",
   "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
-  "forwardPorts": [3000],
-  "portsAttributes": { "3000": { "label": "SABO Panel Reports", "onAutoForward": "openBrowser" } },
+  "forwardPorts": [3000, 3002],
+  "portsAttributes": { "3000": { "label": "SABO Panel Reports", "onAutoForward": "openBrowser" }, "3002": { "label": "Beta", "onAutoForward": "notify" } },
   "postAttachCommand": "cd PanelChanges && node server.js"
 }

@@ -69,6 +69,14 @@ UPDATE THE APP
      Never delete the "private" folder: it holds the sign-ins and chats.
   3. Double-click start.bat.
 
+LET OTHERS TRY IT (BETA)
+  node server.js --beta          examples, and sign-in with one button
+  node server.js --beta --reset  the same, from the start
+  It runs on port 3002, beside the real app, and keeps its own data in the
+  folder "beta". Everybody shares the same ready accounts, so never put real
+  projects or passwords in it. In GitHub Codespaces, make only port 3002
+  public in the Ports tab.
+
 IF SOMETHING GOES WRONG
   - After a PC restart: double-click start.bat again.
   - You forgot your own password: close the window, double-click new-code.bat.
